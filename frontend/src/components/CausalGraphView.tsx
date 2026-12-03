@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import cytoscape from 'cytoscape';
 import type { CausalGraphResponse } from '../types/conflict';
+import { useWorkbenchStore } from '../store/useWorkbenchStore';
 import { CONFLICT_TYPE_COLORS, formatYear } from '../utils/format';
 
 interface CausalGraphViewProps {
@@ -10,9 +11,11 @@ interface CausalGraphViewProps {
 
 export const CausalGraphView: React.FC<CausalGraphViewProps> = ({ graph, onSelectNode }) => {
   const ref = useRef<HTMLDivElement | null>(null);
+  const uiTheme = useWorkbenchStore((s) => s.uiTheme);
 
   useEffect(() => {
     if (!ref.current) return;
+    const isLight = uiTheme === 'light';
 
     const elements: cytoscape.ElementDefinition[] = [
       ...graph.nodes.map((n) => ({
@@ -45,7 +48,7 @@ export const CausalGraphView: React.FC<CausalGraphViewProps> = ({ graph, onSelec
           style: {
             'background-color': 'data(color)',
             label: 'data(label)',
-            color: '#e2e8f0',
+            color: isLight ? '#0f172a' : '#e2e8f0',
             'font-size': '10px',
             'text-wrap': 'wrap',
             'text-max-width': '110px',
@@ -54,30 +57,30 @@ export const CausalGraphView: React.FC<CausalGraphViewProps> = ({ graph, onSelec
             width: 'mapData(isCenter, 0, 1, 24, 38)',
             height: 'mapData(isCenter, 0, 1, 24, 38)',
             'border-width': 'mapData(isCenter, 0, 1, 1.5, 3)',
-            'border-color': '#ffffff',
+            'border-color': isLight ? '#0f172a' : '#ffffff',
           },
         },
         {
           selector: 'edge',
           style: {
             width: 2,
-            'line-color': '#475569',
-            'target-arrow-color': '#f59e0b',
+            'line-color': isLight ? '#94a3b8' : '#475569',
+            'target-arrow-color': '#d97706',
             'target-arrow-shape': 'triangle',
             'curve-style': 'bezier',
             label: 'data(label)',
             'font-size': '9px',
-            color: '#94a3b8',
-            'text-background-color': '#0f172a',
-            'text-background-opacity': 0.85,
+            color: isLight ? '#475569' : '#94a3b8',
+            'text-background-color': isLight ? '#f1f5f9' : '#0f172a',
+            'text-background-opacity': 0.9,
             'text-background-padding': '2px',
           },
         },
         {
           selector: 'edge[relType = "triggered"]',
           style: {
-            'line-color': '#f59e0b',
-            'target-arrow-color': '#f59e0b',
+            'line-color': '#d97706',
+            'target-arrow-color': '#d97706',
           },
         },
       ],
@@ -99,7 +102,7 @@ export const CausalGraphView: React.FC<CausalGraphViewProps> = ({ graph, onSelec
     return () => {
       cy.destroy();
     };
-  }, [graph, onSelectNode]);
+  }, [graph, onSelectNode, uiTheme]);
 
   return (
     <div className="space-y-2">

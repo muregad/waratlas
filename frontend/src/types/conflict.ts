@@ -36,6 +36,34 @@ export interface ConflictMapItem {
   belligerents_preview: string[];
 }
 
+export interface ConflictSuggestion {
+  id: string;
+  slug: string;
+  name: string;
+  granularity: string;
+  start_year: number;
+  end_year: number;
+  region: string;
+  primary_type: string;
+  casualties_best?: number | null;
+  lon?: number | null;
+  lat?: number | null;
+}
+
+export interface PolitySuggestion {
+  id: string;
+  slug: string;
+  name: string;
+  polity_type: string;
+  conflict_count: number;
+}
+
+export interface SearchSuggestResponse {
+  query: string;
+  conflicts: ConflictSuggestion[];
+  polities: PolitySuggestion[];
+}
+
 export interface ConflictMapResponse {
   total: number;
   returned: number;
@@ -90,6 +118,8 @@ export interface ConflictRef {
   casualties_best?: number | null;
   outcome_type?: string | null;
   location_name?: string | null;
+  parent_name?: string | null;
+  depth?: number;
 }
 
 export interface ConflictDossier {

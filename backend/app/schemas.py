@@ -42,6 +42,34 @@ class ConflictMapItem(BaseModel):
     belligerents_preview: list[str] = Field(default_factory=list)
 
 
+class ConflictSuggestion(BaseModel):
+    id: str
+    slug: str
+    name: str
+    granularity: str
+    start_year: int
+    end_year: int
+    region: str
+    primary_type: str
+    casualties_best: int | None = None
+    lon: float | None = None
+    lat: float | None = None
+
+
+class PolitySuggestion(BaseModel):
+    id: str
+    slug: str
+    name: str
+    polity_type: str
+    conflict_count: int
+
+
+class SearchSuggestResponse(BaseModel):
+    query: str
+    conflicts: list[ConflictSuggestion] = Field(default_factory=list)
+    polities: list[PolitySuggestion] = Field(default_factory=list)
+
+
 class ConflictMapResponse(BaseModel):
     total: int
     returned: int
@@ -103,6 +131,8 @@ class ConflictRef(BaseModel):
     casualties_best: int | None = None
     outcome_type: str | None = None
     location_name: str | None = None
+    parent_name: str | None = None
+    depth: int = 1
 
 
 class ConflictDossier(BaseModel):

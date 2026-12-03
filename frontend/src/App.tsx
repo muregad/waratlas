@@ -1,13 +1,15 @@
-import React, { useDeferredValue, useState } from 'react';
+import React, { useDeferredValue, useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   BarChart3,
   Compass,
   Download,
   List,
+  Moon,
   PanelLeft,
   Scale,
   Sparkles,
+  Sun,
 } from 'lucide-react';
 import { api } from './api/client';
 import { useWorkbenchStore, type FilterState } from './store/useWorkbenchStore';
@@ -19,10 +21,17 @@ import { ConflictListDrawer } from './components/ConflictListDrawer';
 import { AnalyticsDrawer } from './components/AnalyticsDrawer';
 import { CompareModal } from './components/CompareModal';
 import { ExportModal } from './components/ExportModal';
+import { SearchAutocomplete } from './components/SearchAutocomplete';
 
 export const App: React.FC = () => {
   const st = useWorkbenchStore();
   const [listOpen, setListOpen] = useState(false);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle('dark', st.uiTheme === 'dark');
+    root.classList.toggle('light', st.uiTheme === 'light');
+  }, [st.uiTheme]);
 
   const rawFilters: FilterState = {
     startYear: st.startYear,
@@ -43,6 +52,7 @@ export const App: React.FC = () => {
     minDurationYears: st.minDurationYears,
     q: st.q,
     drawnPolygon: st.drawnPolygon,
+    scopedConflict: st.scopedConflict,
   };
 
   // Defer filter object slightly during rapid scrubbing/typing for 60fps UI responsiveness
@@ -121,7 +131,7 @@ export const App: React.FC = () => {
             </div>
           </div>
 
-          <div className="hidden md:flex items-center gap-2 ml-3 px-2.5 py-1 rounded-full bg-slate-900 border border-slate-800 text-[11px]">
+          <div className="hidden lg:flex items-center gap-2 ml-2 px-2.5 py-1 rounded-full bg-slate-900 border border-slate-800 text-[11px] shrink-0">
             <span
               className={`w-2 h-2 rounded-full ${
                 mapFetching ? 'bg-amber-400 animate-pulse' : 'bg-emerald-400'
@@ -130,12 +140,31 @@ export const App: React.FC = () => {
             <span className="font-mono-num text-slate-200 font-medium">
               {(mapData?.total ?? 0).toLocaleString()}
             </span>
-            <span className="text-slate-400">georeferenced conflicts</span>
+            <span className="text-slate-400">conflicts</span>
           </div>
+        </div>
+
+        {/* Center Quick Search with Live Autocomplete Suggestions */}
+        <div className="hidden md:block flex-1 max-w-sm">
+          <SearchAutocomplete compact placeholder="Quick jump: World War, El Alamein, Punic..." />
         </div>
 
         {/* Right Workbench Actions */}
         <div className="flex items-center gap-2">
+          <button
+            onClick={st.toggleUiTheme}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-200 hover:bg-slate-800 text-xs font-medium transition cursor-pointer"
+            title={st.uiTheme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+          >
+            {st.uiTheme === 'dark' ? (
+              <Sun className="w-3.5 h-3.5 text-amber-400" />
+            ) : (
+              <Moon className="w-3.5 h-3.5 text-sky-400" />
+            )}
+            <span className="hidden xl:inline">
+              {st.uiTheme === 'dark' ? 'Light' : 'Dark'}
+            </span>
+          </button>
           <button
             onClick={() => {
               setListOpen((o) => !o);

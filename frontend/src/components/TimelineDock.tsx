@@ -63,6 +63,7 @@ export const TimelineDock: React.FC<TimelineDockProps> = ({ bins, totalMatched }
   const dragOrigin = useRef<{ x: number; start: number; end: number }>({ x: 0, start: -3000, end: 2026 });
 
   const {
+    uiTheme,
     startYear,
     endYear,
     timelineDomainStart,
@@ -118,22 +119,23 @@ export const TimelineDock: React.FC<TimelineDockProps> = ({ bins, totalMatched }
       raw: b,
     }));
 
+    const isLight = uiTheme === 'light';
     inst.setOption({
       animation: false,
       grid: { left: 0, right: 0, top: 6, bottom: 0 },
       tooltip: {
         trigger: 'axis',
-        backgroundColor: 'rgba(9,13,22,0.95)',
-        borderColor: '#334155',
-        textStyle: { color: '#e2e8f0', fontSize: 11 },
+        backgroundColor: isLight ? 'rgba(255,255,255,0.98)' : 'rgba(9,13,22,0.95)',
+        borderColor: isLight ? '#cbd5e1' : '#334155',
+        textStyle: { color: isLight ? '#0f172a' : '#e2e8f0', fontSize: 11 },
         formatter: (params: any) => {
           const item = params?.[0]?.data?.raw as HistogramBin | undefined;
           if (!item) return '';
           return `
             <div style="font-family:JetBrains Mono,monospace">
               <b>${formatYear(item.start_year)} – ${formatYear(item.end_year)}</b><br/>
-              Conflicts: <span style="color:#fbbf24">${item.conflict_count}</span> (${item.war_count} wars)<br/>
-              Est. Fatalities: <span style="color:#f87171">${formatNumber(item.casualties_sum)}</span>
+              Conflicts: <span style="color:${isLight ? '#b45309' : '#fbbf24'}">${item.conflict_count}</span> (${item.war_count} wars)<br/>
+              Est. Fatalities: <span style="color:${isLight ? '#be123c' : '#f87171'}">${formatNumber(item.casualties_sum)}</span>
             </div>
           `;
         },
@@ -158,8 +160,12 @@ export const TimelineDock: React.FC<TimelineDockProps> = ({ bins, totalMatched }
               color:
                 d.raw.end_year >= startYear && d.raw.start_year <= endYear
                   ? metric === 'count'
-                    ? 'rgba(245, 158, 11, 0.72)'
-                    : 'rgba(239, 68, 68, 0.72)'
+                    ? isLight
+                      ? 'rgba(217, 119, 6, 0.78)'
+                      : 'rgba(245, 158, 11, 0.72)'
+                    : 'rgba(225, 29, 72, 0.75)'
+                  : isLight
+                  ? 'rgba(148, 163, 184, 0.45)'
                   : 'rgba(71, 85, 105, 0.35)',
               borderRadius: [2, 2, 0, 0],
             },
@@ -171,7 +177,7 @@ export const TimelineDock: React.FC<TimelineDockProps> = ({ bins, totalMatched }
     return () => {
       window.removeEventListener('resize', onResize);
     };
-  }, [bins, metric, startYear, endYear]);
+  }, [bins, metric, startYear, endYear, uiTheme]);
 
   useEffect(() => {
     return () => {

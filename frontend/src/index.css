@@ -38,3 +38,166 @@
 .maplibregl-ctrl-attrib a {
   color: #cbd5e1 !important;
 }
+
+/* ==========================================================================
+   Full Light Mode Theme (html.light) — Crisp Archival / Alabaster Workbench
+   ========================================================================== */
+html.light body,
+html.light .bg-\[\#090d16\] {
+  background-color: #f4f6f9 !important;
+  color: #0f172a !important;
+}
+
+html.light .bg-slate-950,
+html.light .bg-slate-950\/96,
+html.light .bg-slate-950\/95,
+html.light .bg-slate-950\/85,
+html.light .bg-slate-950\/80 {
+  background-color: rgba(255, 255, 255, 0.96) !important;
+}
+
+html.light .bg-slate-950\/60 {
+  background-color: #f8fafc !important;
+}
+
+html.light .bg-slate-900,
+html.light .bg-slate-900\/90,
+html.light .bg-slate-900\/80,
+html.light .bg-slate-900\/70,
+html.light .bg-slate-900\/60 {
+  background-color: #f1f5f9 !important;
+}
+
+html.light .hover\:bg-slate-900:hover,
+html.light .hover\:bg-slate-900\/90:hover,
+html.light .hover\:bg-slate-900\/80:hover,
+html.light .hover\:bg-slate-800:hover {
+  background-color: #e2e8f0 !important;
+}
+
+html.light .bg-slate-800 {
+  background-color: #e2e8f0 !important;
+}
+
+html.light .hover\:bg-slate-700:hover {
+  background-color: #cbd5e1 !important;
+}
+
+html.light .bg-amber-950\/20 {
+  background-color: #fffbeb !important;
+}
+
+html.light .bg-amber-500\/10,
+html.light .bg-amber-500\/15,
+html.light .bg-amber-500\/20 {
+  background-color: rgba(217, 119, 6, 0.14) !important;
+}
+
+html.light .bg-sky-950\/90,
+html.light .bg-sky-950\/85 {
+  background-color: rgba(240, 249, 255, 0.96) !important;
+}
+
+html.light .bg-sky-500\/15,
+html.light .bg-sky-500\/20 {
+  background-color: rgba(2, 132, 199, 0.12) !important;
+}
+
+html.light .bg-emerald-600\/20,
+html.light .bg-emerald-500\/20 {
+  background-color: rgba(5, 150, 105, 0.12) !important;
+}
+
+html.light .bg-rose-500\/20 {
+  background-color: rgba(225, 29, 72, 0.12) !important;
+}
+
+html.light .bg-purple-500\/15,
+html.light .bg-purple-500\/20 {
+  background-color: rgba(126, 34, 206, 0.1) !important;
+}
+
+/* Light Mode Borders & Dividers */
+html.light .border-slate-800,
+html.light .border-slate-800\/90,
+html.light .border-slate-800\/80,
+html.light .border-slate-700,
+html.light .border-slate-700\/90,
+html.light .border-slate-700\/80,
+html.light .border-slate-700\/70 {
+  border-color: #cbd5e1 !important;
+}
+
+html.light .divide-slate-800 > :not([hidden]) ~ :not([hidden]),
+html.light .divide-slate-800\/80 > :not([hidden]) ~ :not([hidden]),
+html.light .divide-slate-800\/70 > :not([hidden]) ~ :not([hidden]),
+html.light .divide-slate-800\/60 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #e2e8f0 !important;
+}
+
+/* Light Mode Typography (High Contrast) */
+html.light .text-white,
+html.light .text-slate-100 {
+  color: #0f172a !important;
+}
+html.light .text-slate-200 {
+  color: #1e293b !important;
+}
+html.light .text-slate-300 {
+  color: #334155 !important;
+}
+html.light .text-slate-400 {
+  color: #475569 !important;
+}
+html.light .text-slate-500 {
+  color: #64748b !important;
+}
+html.light .hover\:text-white:hover,
+html.light .hover\:text-slate-200:hover {
+  color: #0f172a !important;
+}
+
+html.light .text-amber-200,
+html.light .text-amber-300,
+html.light .text-amber-300\/90,
+html.light .text-amber-400 {
+  color: #b45309 !important;
+}
+html.light .text-rose-200,
+html.light .text-rose-300,
+html.light .text-rose-400 {
+  color: #be123c !important;
+}
+html.light .text-emerald-200,
+html.light .text-emerald-300,
+html.light .text-emerald-400 {
+  color: #047857 !important;
+}
+html.light .text-sky-100,
+html.light .text-sky-200,
+html.light .text-sky-300,
+html.light .text-sky-400,
+html.light .text-sky-400\/90 {
+  color: #0369a1 !important;
+}
+html.light .text-purple-200 {
+  color: #6b21a8 !important;
+}
+
+html.light ::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+html.light ::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+}
+html.light ::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+html.light .maplibregl-ctrl-attrib {
+  background: rgba(255, 255, 255, 0.85) !important;
+  color: #475569 !important;
+}
+html.light .maplibregl-ctrl-attrib a {
+  color: #0f172a !important;
+}

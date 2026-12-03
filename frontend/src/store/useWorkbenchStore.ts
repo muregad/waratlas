@@ -1,8 +1,15 @@
 import { create } from 'zustand';
 
 export type BasemapTheme = 'dark' | 'terrain' | 'archival';
+export type UiTheme = 'dark' | 'light';
 export type TimelineScale = 'era_weighted' | 'linear';
 export type CasualtyEstimateTier = 'low' | 'best' | 'high';
+
+export interface ScopedConflict {
+  id: string;
+  slug: string;
+  name: string;
+}
 
 export interface FilterState {
   startYear: number;
@@ -23,6 +30,7 @@ export interface FilterState {
   minDurationYears: number | null;
   q: string;
   drawnPolygon: GeoJSON.Polygon | null;
+  scopedConflict: ScopedConflict | null;
 }
 
 export interface LayerState {
@@ -54,6 +62,7 @@ export interface WorkbenchState extends FilterState, LayerState {
   flyToTarget: { lon: number; lat: number; zoom?: number; ts: number } | null;
 
   // Panels & modals
+  uiTheme: UiTheme;
   sidebarOpen: boolean;
   analyticsOpen: boolean;
   exportOpen: boolean;
@@ -73,6 +82,8 @@ export interface WorkbenchState extends FilterState, LayerState {
     value: string
   ) => void;
   setFilterField: <K extends keyof FilterState>(key: K, value: FilterState[K]) => void;
+  setScopedConflict: (scope: ScopedConflict | null, timeWindow?: [number, number]) => void;
+  clearScopedConflict: () => void;
   setLayerField: <K extends keyof LayerState>(key: K, value: LayerState[K]) => void;
   resetFilters: () => void;
 
@@ -86,6 +97,8 @@ export interface WorkbenchState extends FilterState, LayerState {
   setActiveBattleIndex: (idx: number | null) => void;
   flyTo: (lon: number, lat: number, zoom?: number) => void;
 
+  setUiTheme: (theme: UiTheme) => void;
+  toggleUiTheme: () => void;
   setSidebarOpen: (open: boolean) => void;
   setAnalyticsOpen: (open: boolean) => void;
   setExportOpen: (open: boolean) => void;
@@ -115,6 +128,7 @@ const DEFAULT_FILTERS: FilterState = {
   minDurationYears: null,
   q: '',
   drawnPolygon: null,
+  scopedConflict: null,
 };
 
 function readInitialFromUrl(): Partial<FilterState> & { selectedConflictId?: string | null } {
@@ -134,11 +148,27 @@ function readInitialFromUrl(): Partial<FilterState> & { selectedConflictId?: str
     minCertainty: sp.get('cert') ? Number(sp.get('cert')) : 0,
     minCasualties: sp.get('cas') ? Number(sp.get('cas')) : 0,
     q: sp.get('q') || '',
+    scopedConflict: sp.get('scope')
+      ? { id: sp.get('scope')!, slug: sp.get('scope')!, name: sp.get('scope')! }
+      : null,
     selectedConflictId: sp.get('conflict') || null,
   };
 }
 
 const initUrl = readInitialFromUrl();
+
+function readInitialUiTheme(): UiTheme {
+  if (typeof window === 'undefined') return 'dark';
+  try {
+    const saved = window.localStorage.getItem('waratlas_ui_theme');
+    if (saved === 'light' || saved === 'dark') return saved;
+  } catch {
+    // ignore
+  }
+  return 'dark';
+}
+
+const initUiTheme = readInitialUiTheme();
 
 export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
   ...DEFAULT_FILTERS,
@@ -149,7 +179,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
   showTheaters: true,
   showHistoricalBorders: true,
   showBattlePaths: true,
-  basemapTheme: 'dark',
+  basemapTheme: initUiTheme === 'light' ? 'archival' : 'dark',
   globeProjection: false,
   borderOpacity: 0.36,
 
@@ -167,6 +197,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
   activeBattleIndex: null,
   flyToTarget: null,
 
+  uiTheme: initUiTheme,
   sidebarOpen: true,
   analyticsOpen: false,
   exportOpen: false,
@@ -195,6 +226,32 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
 
   setFilterField: (key, value) => {
     set({ [key]: value } as Partial<WorkbenchState>);
+    get().syncToUrl();
+  },
+
+  setScopedConflict: (scopedConflict, timeWindow) => {
+    if (scopedConflict) {
+      const patch: Partial<WorkbenchState> = {
+        scopedConflict,
+        q: '',
+      };
+      if (timeWindow) {
+        patch.startYear = Math.min(timeWindow[0], timeWindow[1]);
+        patch.endYear = Math.max(timeWindow[0], timeWindow[1]);
+      }
+      set(patch);
+    } else {
+      set({ scopedConflict: null });
+    }
+    get().syncToUrl();
+  },
+
+  clearScopedConflict: () => {
+    set({
+      scopedConflict: null,
+      startYear: DEFAULT_FILTERS.startYear,
+      endYear: DEFAULT_FILTERS.endYear,
+    });
     get().syncToUrl();
   },
 
@@ -240,6 +297,21 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
   setActiveBattleIndex: (activeBattleIndex) => set({ activeBattleIndex }),
   flyTo: (lon, lat, zoom = 6) => set({ flyToTarget: { lon, lat, zoom, ts: Date.now() } }),
 
+  setUiTheme: (uiTheme) => {
+    try {
+      window.localStorage.setItem('waratlas_ui_theme', uiTheme);
+    } catch {
+      // ignore
+    }
+    const curBasemap = get().basemapTheme;
+    const nextBasemap: BasemapTheme =
+      curBasemap === 'terrain' ? 'terrain' : uiTheme === 'light' ? 'archival' : 'dark';
+    set({ uiTheme, basemapTheme: nextBasemap });
+  },
+  toggleUiTheme: () => {
+    const next: UiTheme = get().uiTheme === 'dark' ? 'light' : 'dark';
+    get().setUiTheme(next);
+  },
   setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
   setAnalyticsOpen: (analyticsOpen) => set({ analyticsOpen }),
   setExportOpen: (exportOpen) => set({ exportOpen }),
@@ -271,6 +343,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     if (s.minCertainty > 0) sp.set('cert', String(s.minCertainty));
     if (s.minCasualties > 0) sp.set('cas', String(s.minCasualties));
     if (s.q) sp.set('q', s.q);
+    if (s.scopedConflict) sp.set('scope', s.scopedConflict.slug);
     if (s.selectedConflictId) sp.set('conflict', s.selectedConflictId);
     const qs = sp.toString();
     const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;

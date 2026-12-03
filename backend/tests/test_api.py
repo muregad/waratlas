@@ -16,6 +16,23 @@ async def test_health_and_core_endpoints():
             assert body["status"] == "ok"
             assert body["conflicts"] > 0
 
+            # Ranked autocomplete suggestions ("world war" -> WWI & WWII at top)
+            r_sug = await client.get("/api/v1/conflicts/suggest", params={"q": "world war", "limit": 8})
+            assert r_sug.status_code == 200
+            sug_names = [c["name"] for c in r_sug.json()["conflicts"][:4]]
+            assert "World War II" in sug_names
+            assert "World War I" in sug_names
+
+            # Subtree scope filter: choosing WWII returns ONLY WWII + its linked campaigns/battles
+            r_sub = await client.get("/api/v1/conflicts/map", params={"conflict_subtree_id": "second-world-war"})
+            assert r_sub.status_code == 200
+            sub_data = r_sub.json()
+            assert 500 <= sub_data["total"] <= 900
+            sub_names = {c["name"] for c in sub_data["items"]}
+            assert "World War II" in sub_names
+            assert "Second Battle of El Alamein" in sub_names
+            assert "Battle of Marathon" not in sub_names
+
             # Map payload with BCE–Present interval
             r_map = await client.get("/api/v1/conflicts/map", params={"start_year": -3000, "end_year": 2026})
             assert r_map.status_code == 200
@@ -38,6 +55,9 @@ async def test_health_and_core_endpoints():
             assert len(dos["belligerents"]) >= 4
             assert len(dos["estimates"]) >= 1
             assert dos["theater_geojson"] is not None
+            child_names = {c["name"] for c in dos["children"]}
+            assert "Second Battle of El Alamein" in child_names
+            assert "Battle of Stalingrad" in child_names
 
             r_graph = await client.get("/api/v1/conflicts/first-world-war/causal-graph")
             assert r_graph.status_code == 200

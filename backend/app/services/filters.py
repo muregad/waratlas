@@ -42,6 +42,7 @@ class ConflictFilters:
     bbox: str | None = None  # "min_lon,min_lat,max_lon,max_lat"
     polygon_geojson: str | None = None
     parent_conflict_id: str | None = None
+    conflict_subtree_id: str | None = None
     top_level_only: bool = False
 
 
@@ -68,6 +69,7 @@ def get_conflict_filters(
     bbox: str | None = Query(default=None),
     polygon_geojson: str | None = Query(default=None),
     parent_conflict_id: str | None = Query(default=None),
+    conflict_subtree_id: str | None = Query(default=None),
     top_level_only: bool = Query(default=False),
 ) -> ConflictFilters:
     return ConflictFilters(
@@ -93,6 +95,7 @@ def get_conflict_filters(
         bbox=bbox.strip() if bbox and bbox.strip() else None,
         polygon_geojson=polygon_geojson.strip() if polygon_geojson and polygon_geojson.strip() else None,
         parent_conflict_id=parent_conflict_id.strip() if parent_conflict_id and parent_conflict_id.strip() else None,
+        conflict_subtree_id=conflict_subtree_id.strip() if conflict_subtree_id and conflict_subtree_id.strip() else None,
         top_level_only=top_level_only,
     )
 
@@ -141,6 +144,24 @@ def build_where_clause(
     if filters.parent_conflict_id:
         p = add_param(filters.parent_conflict_id)
         clauses.append(f"{alias}.parent_conflict_id = {p}::uuid")
+
+    if filters.conflict_subtree_id:
+        p = add_param(filters.conflict_subtree_id)
+        clauses.append(
+            f"""{alias}.id IN (
+                WITH RECURSIVE scope_tree(id, depth, path) AS (
+                    SELECT root.id, 0, ARRAY[root.id]
+                    FROM conflicts root
+                    WHERE root.id::text = {p} OR root.slug = {p}
+                    UNION ALL
+                    SELECT ch.id, st.depth + 1, st.path || ch.id
+                    FROM scope_tree st
+                    JOIN conflicts ch ON ch.parent_conflict_id = st.id
+                    WHERE st.depth < 6 AND NOT (ch.id = ANY(st.path))
+                )
+                SELECT id FROM scope_tree
+            )"""
+        )
 
     # Array overlaps
     if filters.conflict_types:

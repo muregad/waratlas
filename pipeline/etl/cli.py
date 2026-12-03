@@ -7,7 +7,10 @@ import typer
 from rich.console import Console
 
 from etl.audit import run_audit
+from etl.geoclean import audit_and_fix_locations
+from etl.hierarchy import reconcile_conflict_hierarchy
 from etl.loader import load_to_postgis
+from etl.summaries import enrich_all_summaries
 from etl.resolve import resolve_entities
 from etl.sources.borders import fetch_historical_borders
 from etl.sources.cow import fetch_cow
@@ -47,7 +50,35 @@ def run_all(
     borders = [] if skip_borders else fetch_historical_borders(RAW_DIR)
 
     load_to_postgis(db_url=db_url, dataset=resolved, border_records=borders)
+    reconcile_conflict_hierarchy(db_url=db_url, raw_dir=RAW_DIR)
+    audit_and_fix_locations(db_url=db_url)
+    enrich_all_summaries(db_url=db_url, raw_dir=RAW_DIR)
     run_audit(db_url)
+
+
+@app.command("link-hierarchy")
+def link_hierarchy_cmd(
+    db_url: str = typer.Option(DEFAULT_DB_URL, envvar="DATABASE_URL"),
+) -> None:
+    """Resolve full transitive Wikidata P361 chains & description links across all conflicts."""
+    reconcile_conflict_hierarchy(db_url=db_url, raw_dir=RAW_DIR)
+    run_audit(db_url)
+
+
+@app.command("fix-locations")
+def fix_locations_cmd(
+    db_url: str = typer.Option(DEFAULT_DB_URL, envvar="DATABASE_URL"),
+) -> None:
+    """Audit and repair misplaced coordinates (coarse centroids, ocean outliers, polar points)."""
+    audit_and_fix_locations(db_url=db_url)
+
+
+@app.command("enrich-summaries")
+def enrich_summaries_cmd(
+    db_url: str = typer.Option(DEFAULT_DB_URL, envvar="DATABASE_URL"),
+) -> None:
+    """Expand brief historical summaries via batched Wikipedia extracts and structured context."""
+    enrich_all_summaries(db_url=db_url, raw_dir=RAW_DIR)
 
 
 @app.command("load-borders")

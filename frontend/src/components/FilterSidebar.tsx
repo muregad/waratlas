@@ -5,13 +5,13 @@ import {
   Filter,
   Pentagon,
   RotateCcw,
-  Search,
   ShieldCheck,
   X,
 } from 'lucide-react';
 import type { FacetsResponse } from '../types/conflict';
 import { useWorkbenchStore, type CasualtyEstimateTier } from '../store/useWorkbenchStore';
 import { CONFLICT_TYPE_COLORS } from '../utils/format';
+import { SearchAutocomplete } from './SearchAutocomplete';
 
 interface FilterSidebarProps {
   facets?: FacetsResponse;
@@ -71,7 +71,8 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({ facets }) => {
     (st.minCasualties > 0 ? 1 : 0) +
     (st.minDurationYears ? 1 : 0) +
     (st.q.trim() ? 1 : 0) +
-    (st.drawnPolygon ? 1 : 0);
+    (st.drawnPolygon ? 1 : 0) +
+    (st.scopedConflict ? 1 : 0);
 
   const filteredPolities = (facets?.top_polities || []).filter((p) =>
     !politySearch.trim() ? true : p.name.toLowerCase().includes(politySearch.toLowerCase())
@@ -114,25 +115,27 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({ facets }) => {
 
       {/* Scrollable Facets */}
       <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3 text-xs">
-        {/* Search Box */}
-        <div className="relative">
-          <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={st.q}
-            onChange={(e) => st.setFilterField('q', e.target.value)}
-            placeholder="Search wars, battles, polities, places..."
-            className="w-full pl-8 pr-7 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-500/60"
-          />
-          {st.q && (
+        {/* Search Box with Live Suggestions */}
+        <SearchAutocomplete placeholder="Search wars, battles, polities, places..." />
+
+        {/* Active Scoped War/Campaign Chip */}
+        {st.scopedConflict && (
+          <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-amber-500/15 border border-amber-500/50 text-[11px]">
+            <div className="min-w-0">
+              <div className="text-[10px] uppercase tracking-wider text-amber-400 font-semibold">
+                Scoped Conflict Filter
+              </div>
+              <div className="text-slate-100 font-medium truncate">{st.scopedConflict.name}</div>
+            </div>
             <button
-              onClick={() => st.setFilterField('q', '')}
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-200 cursor-pointer"
+              onClick={st.clearScopedConflict}
+              className="p-1 rounded hover:bg-slate-800 text-amber-300 cursor-pointer shrink-0"
+              title="Clear scope filter"
             >
               <X className="w-3.5 h-3.5" />
             </button>
-          )}
-        </div>
+          </div>
+        )}
 
         {/* Custom Spatial Polygon Tool */}
         <div className="flex items-center gap-2">

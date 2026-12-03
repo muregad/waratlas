@@ -111,11 +111,13 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
     isDrawingPolygon,
     draftPolygonPoints,
     drawnPolygon,
+    scopedConflict,
     selectedConflictId,
     activeBattleIndex,
     flyToTarget,
     setLayerField,
     selectConflict,
+    clearScopedConflict,
     addDraftPoint,
     finishDraftPolygon,
     setDrawingPolygon,
@@ -439,7 +441,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
             const isSel = d.id === selectedConflictId || d.slug === selectedConflictId;
             if (isSel) return [251, 191, 36, 255];
             const rgba = getTypeColor(d.conflict_types).rgba;
-            if (selectedConflictId) {
+            if (selectedConflictId && !scopedConflict) {
               return [rgba[0], rgba[1], rgba[2], 70];
             }
             return rgba;
@@ -449,7 +451,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
             return isSel ? [255, 255, 255, 255] : [15, 23, 42, 200];
           },
           updateTriggers: {
-            getFillColor: [selectedConflictId],
+            getFillColor: [selectedConflictId, scopedConflict?.id],
             getRadius: [selectedConflictId],
             getLineColor: [selectedConflictId],
           },
@@ -470,28 +472,52 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       );
     }
 
-    // 5. Chronological Battle Sequence Arcs & Markers for Selected War
+    // 5. Child Battle Markers for Selected War (and focused step arcs only while stepping)
     const geoChildren = (selectedDossier?.children || []).filter(
       (c) => c.lon != null && c.lat != null
     );
-    if (showBattlePaths && geoChildren.length > 0) {
-      if (geoChildren.length >= 2) {
-        const arcs = geoChildren.slice(0, -1).map((src, idx) => ({
-          source: [src.lon!, src.lat!] as [number, number],
-          target: [geoChildren[idx + 1].lon!, geoChildren[idx + 1].lat!] as [number, number],
-          idx,
-        }));
-        layers.push(
-          new ArcLayer({
-            id: 'battle-sequence-arcs',
-            data: arcs,
-            getSourcePosition: (d: any) => d.source,
-            getTargetPosition: (d: any) => d.target,
-            getSourceColor: [251, 191, 36, 200],
-            getTargetColor: [239, 68, 68, 220],
-            getWidth: 2.5,
-          })
-        );
+    if (geoChildren.length > 0) {
+      if (showBattlePaths && activeBattleIndex !== null && geoChildren.length >= 2) {
+        const focusedArcs: {
+          source: [number, number];
+          target: [number, number];
+          kind: 'incoming' | 'outgoing';
+        }[] = [];
+
+        if (activeBattleIndex > 0 && activeBattleIndex < geoChildren.length) {
+          const prev = geoChildren[activeBattleIndex - 1];
+          const curr = geoChildren[activeBattleIndex];
+          focusedArcs.push({
+            source: [prev.lon!, prev.lat!],
+            target: [curr.lon!, curr.lat!],
+            kind: 'incoming',
+          });
+        }
+        if (activeBattleIndex >= 0 && activeBattleIndex < geoChildren.length - 1) {
+          const curr = geoChildren[activeBattleIndex];
+          const next = geoChildren[activeBattleIndex + 1];
+          focusedArcs.push({
+            source: [curr.lon!, curr.lat!],
+            target: [next.lon!, next.lat!],
+            kind: 'outgoing',
+          });
+        }
+
+        if (focusedArcs.length > 0) {
+          layers.push(
+            new ArcLayer({
+              id: 'battle-sequence-arcs',
+              data: focusedArcs,
+              getSourcePosition: (d: any) => d.source,
+              getTargetPosition: (d: any) => d.target,
+              getSourceColor: (d: any) =>
+                d.kind === 'incoming' ? [251, 191, 36, 235] : [251, 191, 36, 110],
+              getTargetColor: (d: any) =>
+                d.kind === 'incoming' ? [239, 68, 68, 245] : [148, 163, 184, 110],
+              getWidth: (d: any) => (d.kind === 'incoming' ? 3 : 1.75),
+            })
+          );
+        }
       }
 
       layers.push(
@@ -504,7 +530,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
           radiusUnits: 'pixels',
           getPosition: (d: any) => [d.lon, d.lat],
           getRadius: (_d: any, { index }: { index: number }) =>
-            activeBattleIndex === index ? 12 : 7,
+            activeBattleIndex === index ? 12 : 6.5,
           getFillColor: (_d: any, { index }: { index: number }) =>
             activeBattleIndex === index ? [255, 255, 255, 255] : [251, 191, 36, 240],
           getLineColor: [239, 68, 68, 255],
@@ -512,6 +538,41 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
           updateTriggers: {
             getRadius: [activeBattleIndex],
             getFillColor: [activeBattleIndex],
+          },
+          onHover: (info: any) => {
+            if (info.object) {
+              const ch = info.object;
+              setHovered({
+                item: {
+                  id: ch.id,
+                  slug: ch.slug,
+                  name: ch.name,
+                  granularity: ch.granularity,
+                  start_year: ch.start_year,
+                  end_year: ch.end_year,
+                  start_precision: 'year',
+                  end_precision: 'year',
+                  era: selectedDossier?.era || '',
+                  region: selectedDossier?.region || '',
+                  conflict_types: selectedDossier?.conflict_types || [],
+                  drivers: [],
+                  geographic_scope: 'local',
+                  outcome_type: ch.outcome_type || 'unknown',
+                  certainty_score: selectedDossier?.certainty_score ?? 0.85,
+                  casualties_best: ch.casualties_best ?? null,
+                  lon: ch.lon,
+                  lat: ch.lat,
+                  has_theater: false,
+                  source_codes: [],
+                  location_name: ch.location_name,
+                  belligerents_preview: [],
+                },
+                x: info.x,
+                y: info.y,
+              });
+            } else {
+              setHovered(null);
+            }
           },
           onClick: (info: any) => {
             if (info.object) selectConflict(info.object.id);
@@ -533,6 +594,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
     drawnPolygon,
     draftPolygonPoints,
     isDrawingPolygon,
+    scopedConflict,
     selectConflict,
   ]);
 
@@ -578,6 +640,27 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
             className="p-1 rounded-md hover:bg-sky-900 text-sky-300 cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Active Scoped War/Campaign Filter Banner */}
+      {scopedConflict && !isDrawingPolygon && (
+        <div className="absolute top-14 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-slate-950/90 backdrop-blur-md border border-amber-500/60 text-xs shadow-xl">
+          <Shield className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+          <span className="text-slate-300">Filtered to:</span>
+          <span className="font-semibold text-amber-300 max-w-[240px] truncate">
+            {scopedConflict.name}
+          </span>
+          <span className="font-mono-num text-[11px] text-slate-400">
+            ({conflicts.length.toLocaleString()} nodes)
+          </span>
+          <button
+            onClick={clearScopedConflict}
+            className="ml-1 flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-200 cursor-pointer"
+            title="Clear filter and show all conflicts"
+          >
+            <X className="w-3 h-3" /> Show all
           </button>
         </div>
       )}

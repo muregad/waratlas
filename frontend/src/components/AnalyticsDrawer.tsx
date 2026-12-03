@@ -14,6 +14,7 @@ export const AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = ({ analytics, isL
   const centuryRef = useRef<HTMLDivElement | null>(null);
   const typeRef = useRef<HTMLDivElement | null>(null);
   const {
+    uiTheme,
     syncAnalyticsToViewport,
     setSyncAnalyticsToViewport,
     setAnalyticsOpen,
@@ -22,32 +23,33 @@ export const AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = ({ analytics, isL
 
   useEffect(() => {
     if (!analytics || !centuryRef.current) return;
+    const isLight = uiTheme === 'light';
     const chart = echarts.init(centuryRef.current);
     chart.setOption({
       grid: { left: 44, right: 16, top: 20, bottom: 28 },
       tooltip: {
         trigger: 'axis',
-        backgroundColor: 'rgba(9,13,22,0.95)',
-        borderColor: '#334155',
-        textStyle: { color: '#e2e8f0', fontSize: 11 },
+        backgroundColor: isLight ? 'rgba(255,255,255,0.98)' : 'rgba(9,13,22,0.95)',
+        borderColor: isLight ? '#cbd5e1' : '#334155',
+        textStyle: { color: isLight ? '#0f172a' : '#e2e8f0', fontSize: 11 },
       },
       xAxis: {
         type: 'category',
         data: analytics.by_century.map((c) => formatYear(c.century_start)),
-        axisLabel: { color: '#94a3b8', fontSize: 10 },
-        axisLine: { lineStyle: { color: '#334155' } },
+        axisLabel: { color: isLight ? '#475569' : '#94a3b8', fontSize: 10 },
+        axisLine: { lineStyle: { color: isLight ? '#cbd5e1' : '#334155' } },
       },
       yAxis: {
         type: 'value',
-        axisLabel: { color: '#94a3b8', fontSize: 10 },
-        splitLine: { lineStyle: { color: '#1e293b' } },
+        axisLabel: { color: isLight ? '#475569' : '#94a3b8', fontSize: 10 },
+        splitLine: { lineStyle: { color: isLight ? '#e2e8f0' : '#1e293b' } },
       },
       series: [
         {
           name: 'Conflicts',
           type: 'bar',
           data: analytics.by_century.map((c) => c.count),
-          itemStyle: { color: '#f59e0b', borderRadius: [3, 3, 0, 0] },
+          itemStyle: { color: isLight ? '#d97706' : '#f59e0b', borderRadius: [3, 3, 0, 0] },
         },
       ],
     });
@@ -57,23 +59,24 @@ export const AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = ({ analytics, isL
       window.removeEventListener('resize', onResize);
       chart.dispose();
     };
-  }, [analytics]);
+  }, [analytics, uiTheme]);
 
   useEffect(() => {
     if (!analytics || !typeRef.current) return;
+    const isLight = uiTheme === 'light';
     const chart = echarts.init(typeRef.current);
     chart.setOption({
       tooltip: {
         trigger: 'item',
-        backgroundColor: 'rgba(9,13,22,0.95)',
-        borderColor: '#334155',
-        textStyle: { color: '#e2e8f0', fontSize: 11 },
+        backgroundColor: isLight ? 'rgba(255,255,255,0.98)' : 'rgba(9,13,22,0.95)',
+        borderColor: isLight ? '#cbd5e1' : '#334155',
+        textStyle: { color: isLight ? '#0f172a' : '#e2e8f0', fontSize: 11 },
       },
       series: [
         {
           type: 'pie',
           radius: ['46%', '76%'],
-          label: { color: '#cbd5e1', fontSize: 10 },
+          label: { color: isLight ? '#334155' : '#cbd5e1', fontSize: 10 },
           data: analytics.by_conflict_type.slice(0, 8).map((t) => ({
             name: t.conflict_type,
             value: t.count,
@@ -88,7 +91,7 @@ export const AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = ({ analytics, isL
       window.removeEventListener('resize', onResize);
       chart.dispose();
     };
-  }, [analytics]);
+  }, [analytics, uiTheme]);
 
   return (
     <div className="fixed inset-x-0 top-12 bottom-[114px] z-30 bg-slate-950/96 backdrop-blur-xl overflow-y-auto px-6 py-5">

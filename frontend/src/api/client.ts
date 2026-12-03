@@ -5,6 +5,7 @@ import type {
   ConflictDossier,
   ConflictMapResponse,
   FacetsResponse,
+  SearchSuggestResponse,
   SourceRecord,
   TimelineHistogramResponse,
 } from '../types/conflict';
@@ -36,6 +37,7 @@ export function buildFilterQueryParams(
     sp.set('min_duration_years', String(f.minDurationYears));
   }
   if (f.q.trim()) sp.set('q', f.q.trim());
+  if (f.scopedConflict) sp.set('conflict_subtree_id', f.scopedConflict.id);
   if (f.drawnPolygon) {
     sp.set('polygon_geojson', JSON.stringify(f.drawnPolygon));
   }
@@ -59,6 +61,11 @@ async function fetchJson<T>(path: string): Promise<T> {
 }
 
 export const api = {
+  suggest: (q: string, limit = 10) =>
+    fetchJson<SearchSuggestResponse>(
+      `/api/v1/conflicts/suggest?q=${encodeURIComponent(q)}&limit=${limit}`
+    ),
+
   getMapConflicts: (f: FilterState, limit = 20000) =>
     fetchJson<ConflictMapResponse>(`/api/v1/conflicts/map?${buildFilterQueryParams(f, { limit })}`),
 

@@ -18,11 +18,14 @@ from app.schemas import (
     ConflictMapItem,
     ConflictMapResponse,
     ConflictRef,
+    ConflictSuggestion,
     EstimateClaimInfo,
     FacetBucket,
     FacetsResponse,
     HistogramBin,
     PolityFacetBucket,
+    PolitySuggestion,
+    SearchSuggestResponse,
     SourceRecord,
     TimelineHistogramResponse,
 )
@@ -102,6 +105,108 @@ MAP_SELECT_SQL = """
         ) AS belligerents_preview
     FROM conflicts c
 """
+
+
+@router.get("/suggest", response_model=SearchSuggestResponse)
+async def suggest_conflicts(
+    q: str = Query(..., min_length=1, max_length=120),
+    limit: int = Query(default=10, ge=1, le=25),
+) -> SearchSuggestResponse:
+    """Fast ranked autocomplete suggestions for conflicts (wars, battles, campaigns) and polities."""
+    term = q.strip()
+    if not term:
+        return SearchSuggestResponse(query="")
+
+    pool = get_pool()
+    like_any = f"%{term}%"
+    like_prefix = f"{term}%"
+
+    async with pool.acquire() as conn:
+        c_rows = await conn.fetch(
+            """
+            SELECT
+                c.id::text AS id,
+                c.slug,
+                c.name,
+                c.granularity,
+                c.start_year,
+                c.end_year,
+                c.region,
+                COALESCE(c.conflict_types[1], 'other') AS primary_type,
+                c.casualties_best,
+                ST_X(c.geom_point) AS lon,
+                ST_Y(c.geom_point) AS lat
+            FROM conflicts c
+            WHERE c.name ILIKE $1
+               OR EXISTS (SELECT 1 FROM unnest(c.alt_names) a WHERE a ILIKE $1)
+               OR COALESCE(c.location_name, '') ILIKE $1
+               OR (LENGTH($2) >= 3 AND similarity(c.name, $2) > 0.28)
+            ORDER BY
+                CASE
+                    WHEN lower(c.name) = lower($2) THEN 0
+                    WHEN c.name ILIKE $3 THEN 1
+                    WHEN EXISTS (SELECT 1 FROM unnest(c.alt_names) a WHERE a ILIKE $3) THEN 2
+                    WHEN c.name ILIKE $1 THEN 3
+                    ELSE 4
+                END,
+                CASE c.granularity
+                    WHEN 'war' THEN 0
+                    WHEN 'theater' THEN 1
+                    WHEN 'campaign' THEN 2
+                    WHEN 'uprising' THEN 3
+                    ELSE 4
+                END,
+                c.casualties_best DESC NULLS LAST,
+                similarity(c.name, $2) DESC
+            LIMIT $4
+            """,
+            like_any,
+            term,
+            like_prefix,
+            limit,
+        )
+
+        p_rows = await conn.fetch(
+            """
+            SELECT
+                p.id::text AS id,
+                p.slug,
+                p.name,
+                p.polity_type,
+                COUNT(DISTINCT cb.conflict_id) AS conflict_count
+            FROM polities p
+            JOIN conflict_belligerents cb ON cb.polity_id = p.id
+            WHERE p.name ILIKE $1
+            GROUP BY p.id, p.slug, p.name, p.polity_type
+            ORDER BY
+                CASE WHEN p.name ILIKE $2 THEN 0 ELSE 1 END,
+                conflict_count DESC
+            LIMIT 4
+            """,
+            like_any,
+            like_prefix,
+        )
+
+    return SearchSuggestResponse(
+        query=term,
+        conflicts=[
+            ConflictSuggestion(
+                id=r["id"],
+                slug=r["slug"],
+                name=r["name"],
+                granularity=r["granularity"],
+                start_year=r["start_year"],
+                end_year=r["end_year"],
+                region=r["region"],
+                primary_type=r["primary_type"],
+                casualties_best=r["casualties_best"],
+                lon=float(r["lon"]) if r["lon"] is not None else None,
+                lat=float(r["lat"]) if r["lat"] is not None else None,
+            )
+            for r in c_rows
+        ],
+        polities=[PolitySuggestion(**dict(r)) for r in p_rows],
+    )
 
 
 @router.get("/map", response_model=ConflictMapResponse)
@@ -457,12 +562,40 @@ async def _fetch_dossier(conn: Any, identifier: str) -> ConflictDossier:
     )
     child_rows = await conn.fetch(
         """
-        SELECT id, slug, name, granularity, start_year, end_year,
-               ST_X(geom_point) AS lon, ST_Y(geom_point) AS lat,
-               casualties_best, outcome_type, location_name
-        FROM conflicts
-        WHERE parent_conflict_id = $1
-        ORDER BY start_year ASC, start_month ASC NULLS LAST, start_day ASC NULLS LAST, name ASC
+        WITH RECURSIVE subtree AS (
+            SELECT
+                c.id,
+                c.parent_conflict_id,
+                1 AS depth,
+                ARRAY[c.id] AS path
+            FROM conflicts c
+            WHERE c.parent_conflict_id = $1
+            UNION ALL
+            SELECT
+                ch.id,
+                ch.parent_conflict_id,
+                s.depth + 1,
+                s.path || ch.id
+            FROM subtree s
+            JOIN conflicts ch ON ch.parent_conflict_id = s.id
+            WHERE s.depth < 6
+              AND NOT (ch.id = ANY(s.path))
+        ),
+        dedup AS (
+            SELECT DISTINCT ON (id) id, parent_conflict_id, depth
+            FROM subtree
+            ORDER BY id, depth ASC
+        )
+        SELECT
+            c.id, c.slug, c.name, c.granularity, c.start_year, c.end_year,
+            ST_X(c.geom_point) AS lon, ST_Y(c.geom_point) AS lat,
+            c.casualties_best, c.outcome_type, c.location_name,
+            par.name AS parent_name,
+            d.depth
+        FROM dedup d
+        JOIN conflicts c ON c.id = d.id
+        LEFT JOIN conflicts par ON par.id = d.parent_conflict_id
+        ORDER BY c.start_year ASC, c.start_month ASC NULLS LAST, c.start_day ASC NULLS LAST, d.depth ASC, c.name ASC
         """,
         cid,
     )
@@ -499,6 +632,7 @@ async def _fetch_dossier(conn: Any, identifier: str) -> ConflictDossier:
     )
 
     def to_ref(r: Any, with_rel: bool = False) -> ConflictRef:
+        keys = set(r.keys())
         return ConflictRef(
             id=str(r["id"]),
             slug=r["slug"],
@@ -513,6 +647,8 @@ async def _fetch_dossier(conn: Any, identifier: str) -> ConflictDossier:
             casualties_best=r["casualties_best"],
             outcome_type=r["outcome_type"],
             location_name=r["location_name"],
+            parent_name=r["parent_name"] if "parent_name" in keys else None,
+            depth=int(r["depth"]) if "depth" in keys and r["depth"] is not None else 1,
         )
 
     return ConflictDossier(

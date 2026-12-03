@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowRight,
@@ -6,11 +6,13 @@ import {
   ChevronLeft,
   ChevronRight,
   ExternalLink,
+  Filter,
   GitBranch,
   MapPin,
   Maximize2,
   Minimize2,
   Scale,
+  Search,
   Shield,
   Swords,
   Users,
@@ -35,13 +37,19 @@ type TabKey = 'overview' | 'provenance' | 'belligerents' | 'battles' | 'causal';
 
 export const ConflictDrawer: React.FC<ConflictDrawerProps> = ({ dossier }) => {
   const [tab, setTab] = useState<TabKey>('overview');
+  const [battleQuery, setBattleQuery] = useState('');
+  const [battleFilter, setBattleFilter] = useState<'all' | 'campaigns' | 'battles'>('all');
+  const [battleLimit, setBattleLimit] = useState(120);
   const {
     dossierExpanded,
     activeBattleIndex,
     compareIds,
+    scopedConflict,
     selectConflict,
     setDossierExpanded,
     setActiveBattleIndex,
+    setScopedConflict,
+    clearScopedConflict,
     flyTo,
     toggleArrayFilter,
     toggleCompareId,
@@ -53,7 +61,27 @@ export const ConflictDrawer: React.FC<ConflictDrawerProps> = ({ dossier }) => {
     enabled: tab === 'causal',
   });
 
-  const geoChildren = dossier.children.filter((c) => c.lon != null && c.lat != null);
+  const geoChildren = useMemo(
+    () => dossier.children.filter((c) => c.lon != null && c.lat != null),
+    [dossier.children]
+  );
+  const filteredChildren = useMemo(() => {
+    const q = battleQuery.trim().toLowerCase();
+    return dossier.children.filter((ch) => {
+      if (battleFilter === 'campaigns' && !['campaign', 'theater', 'war'].includes(ch.granularity)) {
+        return false;
+      }
+      if (battleFilter === 'battles' && !['battle', 'siege', 'uprising'].includes(ch.granularity)) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        ch.name.toLowerCase().includes(q) ||
+        (ch.parent_name || '').toLowerCase().includes(q) ||
+        (ch.location_name || '').toLowerCase().includes(q)
+      );
+    });
+  }, [dossier.children, battleQuery, battleFilter]);
   const inCompare = compareIds.includes(dossier.id);
 
   const stepBattle = (delta: number) => {
@@ -138,6 +166,31 @@ export const ConflictDrawer: React.FC<ConflictDrawerProps> = ({ dossier }) => {
           </div>
 
           <div className="flex items-center gap-1 shrink-0">
+            <button
+              onClick={() => {
+                const isScoped =
+                  scopedConflict?.id === dossier.id || scopedConflict?.slug === dossier.slug;
+                if (isScoped) {
+                  clearScopedConflict();
+                } else {
+                  setScopedConflict(
+                    { id: dossier.id, slug: dossier.slug, name: dossier.name },
+                    [dossier.start_year, dossier.end_year]
+                  );
+                }
+              }}
+              className={`px-2 py-1.5 rounded-lg border text-[11px] flex items-center gap-1 transition cursor-pointer ${
+                scopedConflict?.id === dossier.id || scopedConflict?.slug === dossier.slug
+                  ? 'bg-amber-500/20 border-amber-500/60 text-amber-300'
+                  : 'bg-slate-900 border-slate-800 text-slate-300 hover:text-white'
+              }`}
+              title="Filter map to only this conflict and all related battles/campaigns"
+            >
+              <Filter className="w-3.5 h-3.5" />
+              {scopedConflict?.id === dossier.id || scopedConflict?.slug === dossier.slug
+                ? 'Filtered'
+                : 'Isolate'}
+            </button>
             <button
               onClick={() => toggleCompareId(dossier.id)}
               className={`px-2 py-1.5 rounded-lg border text-[11px] flex items-center gap-1 transition cursor-pointer ${
@@ -250,11 +303,13 @@ export const ConflictDrawer: React.FC<ConflictDrawerProps> = ({ dossier }) => {
             </div>
 
             {dossier.summary_md && (
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <h3 className="text-[11px] uppercase tracking-wider font-semibold text-slate-400">
                   Historical Summary
                 </h3>
-                <p className="text-slate-200">{dossier.summary_md}</p>
+                <p className="text-slate-200 whitespace-pre-line leading-relaxed">
+                  {dossier.summary_md}
+                </p>
               </div>
             )}
 
@@ -536,49 +591,120 @@ export const ConflictDrawer: React.FC<ConflictDrawerProps> = ({ dossier }) => {
                 No child battles or campaigns linked beneath this conflict.
               </div>
             ) : (
-              <div className="space-y-1.5">
-                {dossier.children.map((ch, idx) => {
-                  const isActive = activeBattleIndex === idx;
-                  return (
-                    <div
-                      key={ch.id}
-                      onClick={() => {
-                        setActiveBattleIndex(idx);
-                        if (ch.lon != null && ch.lat != null) {
-                          flyTo(ch.lon, ch.lat, 7.2);
-                        }
+              <>
+                <div className="space-y-2">
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={battleQuery}
+                      onChange={(e) => {
+                        setBattleQuery(e.target.value);
+                        setBattleLimit(120);
                       }}
-                      className={`p-2.5 rounded-lg border transition cursor-pointer flex items-center justify-between gap-2 ${
-                        isActive
-                          ? 'bg-amber-500/15 border-amber-500/60'
-                          : 'bg-slate-900/70 border-slate-800 hover:border-slate-700'
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono-num text-[10px] text-amber-400">
-                            {formatYearRange(ch.start_year, ch.end_year)}
-                          </span>
-                          <span className="text-[10px] uppercase text-slate-500">{ch.granularity}</span>
-                        </div>
-                        <div className="font-medium text-slate-100 truncate">{ch.name}</div>
-                        {ch.location_name && (
-                          <div className="text-[10px] text-slate-400 truncate">{ch.location_name}</div>
-                        )}
-                      </div>
+                      placeholder="Filter battles, sieges, or campaigns (e.g. Alamein)..."
+                      className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-[11px] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-500/60"
+                    />
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {(
+                      [
+                        { id: 'all', label: `All (${dossier.children.length})` },
+                        {
+                          id: 'campaigns',
+                          label: `Campaigns & Theaters (${
+                            dossier.children.filter((c) =>
+                              ['campaign', 'theater', 'war'].includes(c.granularity)
+                            ).length
+                          })`,
+                        },
+                        {
+                          id: 'battles',
+                          label: `Battles & Sieges (${
+                            dossier.children.filter((c) =>
+                              ['battle', 'siege', 'uprising'].includes(c.granularity)
+                            ).length
+                          })`,
+                        },
+                      ] as const
+                    ).map((opt) => (
                       <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          selectConflict(ch.id);
+                        key={opt.id}
+                        onClick={() => {
+                          setBattleFilter(opt.id);
+                          setBattleLimit(120);
                         }}
-                        className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-200 shrink-0 cursor-pointer"
+                        className={`px-2 py-1 rounded-md border text-[10px] cursor-pointer ${
+                          battleFilter === opt.id
+                            ? 'bg-amber-500/20 border-amber-500/50 text-amber-200'
+                            : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                        }`}
                       >
-                        Inspect
+                        {opt.label}
                       </button>
-                    </div>
-                  );
-                })}
-              </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  {filteredChildren.slice(0, battleLimit).map((ch) => {
+                    const geoIdx = geoChildren.findIndex((g) => g.id === ch.id);
+                    const isActive = geoIdx !== -1 && activeBattleIndex === geoIdx;
+                    return (
+                      <div
+                        key={ch.id}
+                        onClick={() => {
+                          if (geoIdx !== -1) setActiveBattleIndex(geoIdx);
+                          if (ch.lon != null && ch.lat != null) {
+                            flyTo(ch.lon, ch.lat, 7.2);
+                          }
+                        }}
+                        className={`p-2.5 rounded-lg border transition cursor-pointer flex items-center justify-between gap-2 ${
+                          isActive
+                            ? 'bg-amber-500/15 border-amber-500/60'
+                            : 'bg-slate-900/70 border-slate-800 hover:border-slate-700'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono-num text-[10px] text-amber-400">
+                              {formatYearRange(ch.start_year, ch.end_year)}
+                            </span>
+                            <span className="text-[10px] uppercase text-slate-500">{ch.granularity}</span>
+                            {ch.parent_name && ch.depth && ch.depth > 1 && (
+                              <span className="text-[10px] text-sky-400/90 truncate max-w-[180px]">
+                                • {ch.parent_name}
+                              </span>
+                            )}
+                          </div>
+                          <div className="font-medium text-slate-100 truncate">{ch.name}</div>
+                          {ch.location_name && (
+                            <div className="text-[10px] text-slate-400 truncate">{ch.location_name}</div>
+                          )}
+                        </div>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            selectConflict(ch.id);
+                          }}
+                          className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-200 shrink-0 cursor-pointer"
+                        >
+                          Inspect
+                        </button>
+                      </div>
+                    );
+                  })}
+
+                  {filteredChildren.length > battleLimit && (
+                    <button
+                      onClick={() => setBattleLimit((n) => n + 150)}
+                      className="w-full py-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[11px] text-amber-300 cursor-pointer"
+                    >
+                      Show more ({(filteredChildren.length - battleLimit).toLocaleString()} remaining)
+                    </button>
+                  )}
+                </div>
+              </>
             )}
           </div>
         )}
