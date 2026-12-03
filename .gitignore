@@ -1,0 +1,17 @@
+# Python virtual environments & caches
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+*.tsbuildinfo
+
+# Cached raw ETL downloads (reproducible via `make etl`)
+pipeline/data/raw/
+
+# Environment overrides & OS files
+.env
+.DS_Store

@@ -1,0 +1,72 @@
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import typer
+from rich.console import Console
+
+from etl.audit import run_audit
+from etl.loader import load_to_postgis
+from etl.resolve import resolve_entities
+from etl.sources.borders import fetch_historical_borders
+from etl.sources.cow import fetch_cow
+from etl.sources.enrichment import get_curated_backbone
+from etl.sources.ucdp import fetch_ucdp
+from etl.sources.wikidata import fetch_wikidata
+
+app = typer.Typer(help="WarAtlas reproducible multi-source historical ETL pipeline.")
+console = Console()
+
+DEFAULT_DB_URL = os.environ.get(
+    "DATABASE_URL",
+    "postgresql://waratlas:waratlas_dev_pw@localhost:5433/waratlas",
+)
+PIPELINE_ROOT = Path(__file__).resolve().parent.parent
+RAW_DIR = PIPELINE_ROOT / "data" / "raw"
+OVERRIDES_PATH = PIPELINE_ROOT / "config" / "overrides.yaml"
+
+
+@app.command("run-all")
+def run_all(
+    db_url: str = typer.Option(DEFAULT_DB_URL, envvar="DATABASE_URL"),
+    skip_wikidata: bool = typer.Option(False, help="Skip live Wikidata SPARQL extraction"),
+    skip_borders: bool = typer.Option(False, help="Skip historical basemaps border download"),
+) -> None:
+    """Fetch all sources (Curated Backbone, COW, UCDP, Wikidata, Historical Basemaps), resolve entities, and load PostGIS."""
+    console.rule("[bold cyan]WarAtlas Full Historical ETL Pipeline")
+    raw_records = get_curated_backbone()
+    console.log(f"[green]Loaded {len(raw_records):,} curated landmark wars & decisive battles[/]")
+
+    raw_records.extend(fetch_cow(RAW_DIR))
+    raw_records.extend(fetch_ucdp(RAW_DIR))
+    if not skip_wikidata:
+        raw_records.extend(fetch_wikidata(RAW_DIR))
+
+    resolved = resolve_entities(raw_records, overrides_path=OVERRIDES_PATH)
+    borders = [] if skip_borders else fetch_historical_borders(RAW_DIR)
+
+    load_to_postgis(db_url=db_url, dataset=resolved, border_records=borders)
+    run_audit(db_url)
+
+
+@app.command("load-borders")
+def load_borders_only(
+    db_url: str = typer.Option(DEFAULT_DB_URL, envvar="DATABASE_URL"),
+) -> None:
+    """Fetch and load only historical political border snapshots into PostGIS."""
+    borders = fetch_historical_borders(RAW_DIR)
+    from etl.resolve import ResolvedDataset
+    load_to_postgis(db_url=db_url, dataset=ResolvedDataset(), border_records=borders)
+
+
+@app.command("audit")
+def audit_cmd(
+    db_url: str = typer.Option(DEFAULT_DB_URL, envvar="DATABASE_URL"),
+) -> None:
+    """Print data coverage and multi-source provenance audit report."""
+    run_audit(db_url)
+
+
+if __name__ == "__main__":
+    app()

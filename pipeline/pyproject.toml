@@ -1,0 +1,25 @@
+[project]
+name = "waratlas-pipeline"
+version = "1.0.0"
+description = "Reproducible multi-source historical wars ETL and entity resolution pipeline"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "httpx>=0.28.0",
+    "polars>=1.18.0",
+    "pydantic>=2.10.0",
+    "psycopg[binary]>=3.2.0",
+    "shapely>=2.0.6",
+    "pyyaml>=6.0.2",
+    "typer>=0.15.0",
+    "rich>=13.9.0",
+]
+
+[project.scripts]
+waratlas-etl = "etl.cli:app"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["etl"]
