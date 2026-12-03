@@ -47,6 +47,20 @@ async def test_health_and_core_endpoints():
             assert r_hist.status_code == 200
             assert len(r_hist.json()["bins"]) > 10
 
+            # Era-weighted explicit bin edges
+            edges = [-3000, -1200, 500, 1500, 1789, 1914, 2027]
+            r_hist_edges = await client.get(
+                "/api/v1/conflicts/histogram", params={"edges": ",".join(map(str, edges))}
+            )
+            assert r_hist_edges.status_code == 200
+            ebins = r_hist_edges.json()["bins"]
+            assert len(ebins) == len(edges) - 1
+            assert ebins[0]["start_year"] == -3000
+            assert ebins[0]["end_year"] == -1201
+            assert ebins[-1]["start_year"] == 1914
+            assert ebins[-1]["end_year"] == 2026
+            assert sum(b["conflict_count"] for b in ebins) > 0
+
             # Landmark dossier + causal graph
             r_dos = await client.get("/api/v1/conflicts/second-world-war")
             assert r_dos.status_code == 200

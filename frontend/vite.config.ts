@@ -9,8 +9,29 @@ export default defineConfig({
       output: {
         manualChunks: {
           maplibre: ['maplibre-gl'],
-          deckgl: ['@deck.gl/core', '@deck.gl/layers', '@deck.gl/aggregation-layers', '@deck.gl/mapbox'],
-          charts: ['echarts', 'cytoscape'],
+          deckgl: [
+            '@deck.gl/core',
+            '@deck.gl/layers',
+            '@deck.gl/aggregation-layers',
+            '@deck.gl/mapbox',
+          ],
+          echarts: [
+            'echarts/core',
+            'echarts/charts',
+            'echarts/components',
+            'echarts/renderers',
+          ],
+          cytoscape: ['cytoscape'],
+          ui: [
+            '@radix-ui/react-dialog',
+            '@radix-ui/react-popover',
+            '@radix-ui/react-tabs',
+            '@radix-ui/react-tooltip',
+            '@radix-ui/react-toggle-group',
+            '@radix-ui/react-slider',
+            'cmdk',
+            'motion',
+          ],
         },
       },
     },

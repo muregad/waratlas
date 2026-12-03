@@ -1,203 +1,234 @@
 @import "tailwindcss";
 @import "maplibre-gl/dist/maplibre-gl.css";
 
+/* ==========================================================================
+   WarAtlas design tokens — "Archival Cartography"
+   Semantic tokens are swapped by [data-theme] on <html>. Never hard-code
+   palette classes (slate-900 etc.) in components; use these semantic names.
+   ========================================================================== */
+
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+@theme inline {
+  --font-display: 'Fraunces', 'Newsreader', Georgia, serif;
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  --color-canvas: var(--wa-canvas);
+  --color-surface: var(--wa-surface);
+  --color-surface-2: var(--wa-surface-2);
+  --color-surface-3: var(--wa-surface-3);
+  --color-line: var(--wa-line);
+  --color-line-strong: var(--wa-line-strong);
+  --color-ink: var(--wa-ink);
+  --color-ink-muted: var(--wa-ink-muted);
+  --color-ink-faint: var(--wa-ink-faint);
+  --color-accent: var(--wa-accent);
+  --color-accent-strong: var(--wa-accent-strong);
+  --color-accent-soft: var(--wa-accent-soft);
+  --color-on-accent: var(--wa-on-accent);
+  --color-brass: var(--wa-brass);
+  --color-brass-soft: var(--wa-brass-soft);
+  --color-casualty: var(--wa-casualty);
+  --color-certainty: var(--wa-certainty);
+  --color-certainty-soft: var(--wa-certainty-soft);
+  --color-spatial: var(--wa-spatial);
+  --color-spatial-soft: var(--wa-spatial-soft);
+  --color-danger: var(--wa-danger);
+  --color-overlay: var(--wa-overlay);
+
+  --radius-panel: 14px;
+  --shadow-float: var(--wa-shadow-float);
+  --shadow-card: var(--wa-shadow-card);
+}
+
+:root,
+[data-theme='light'] {
+  /* Parchment */
+  color-scheme: light;
+  --wa-canvas: #ebe3d3;
+  --wa-surface: #f7f2e7;
+  --wa-surface-2: #fffcf5;
+  --wa-surface-3: #efe7d6;
+  --wa-line: #dccfb8;
+  --wa-line-strong: #c4b394;
+  --wa-ink: #2a241c;
+  --wa-ink-muted: #5c5242;
+  --wa-ink-faint: #8a7f6b;
+  --wa-accent: #8b2e2e;
+  --wa-accent-strong: #722424;
+  --wa-accent-soft: rgb(139 46 46 / 0.1);
+  --wa-on-accent: #fffaf0;
+  --wa-brass: #86672f;
+  --wa-brass-soft: rgb(134 103 47 / 0.14);
+  --wa-casualty: #a23b3b;
+  --wa-certainty: #3f6b4f;
+  --wa-certainty-soft: rgb(63 107 79 / 0.12);
+  --wa-spatial: #2f5d7c;
+  --wa-spatial-soft: rgb(47 93 124 / 0.12);
+  --wa-danger: #b42318;
+  --wa-overlay: rgb(42 36 28 / 0.38);
+  --wa-shadow-float: 0 12px 32px -14px rgb(60 40 10 / 0.35), 0 2px 6px -2px rgb(60 40 10 / 0.12);
+  --wa-shadow-card: 0 1px 2px rgb(60 40 10 / 0.08);
+  --wa-grain-opacity: 0.035;
+}
+
+[data-theme='dark'] {
+  /* Night Ink */
+  color-scheme: dark;
+  --wa-canvas: #0b0f15;
+  --wa-surface: #121821;
+  --wa-surface-2: #18202b;
+  --wa-surface-3: #1f2936;
+  --wa-line: #253041;
+  --wa-line-strong: #34445a;
+  --wa-ink: #ece6d8;
+  --wa-ink-muted: #aaa292;
+  --wa-ink-faint: #736e64;
+  --wa-accent: #d4655d;
+  --wa-accent-strong: #e27a72;
+  --wa-accent-soft: rgb(212 101 93 / 0.15);
+  --wa-on-accent: #1a0f0e;
+  --wa-brass: #d4b277;
+  --wa-brass-soft: rgb(212 178 119 / 0.14);
+  --wa-casualty: #e8857a;
+  --wa-certainty: #84bb96;
+  --wa-certainty-soft: rgb(132 187 150 / 0.14);
+  --wa-spatial: #82b6d9;
+  --wa-spatial-soft: rgb(130 182 217 / 0.15);
+  --wa-danger: #f97066;
+  --wa-overlay: rgb(3 6 10 / 0.6);
+  --wa-shadow-float: 0 16px 40px -12px rgb(0 0 0 / 0.65), 0 2px 8px -2px rgb(0 0 0 / 0.4);
+  --wa-shadow-card: 0 1px 2px rgb(0 0 0 / 0.35);
+  --wa-grain-opacity: 0;
+}
+
 @layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
   body {
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    @apply bg-canvas text-ink antialiased overflow-hidden;
+    font-family: var(--font-sans);
+    font-feature-settings: 'cv11', 'ss01';
   }
-  .font-serif-display {
-    font-family: 'Newsreader', Georgia, serif;
+  ::selection {
+    background: var(--wa-accent-soft);
   }
-  .font-mono-num {
-    font-family: 'JetBrains Mono', ui-monospace, monospace;
+  :focus-visible {
+    outline: 2px solid var(--wa-accent);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']) {
+    cursor: pointer;
+  }
+}
+
+@layer utilities {
+  .font-display {
+    font-family: var(--font-display);
+    font-optical-sizing: auto;
+  }
+  .font-num {
+    font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
   }
+  .smallcaps {
+    font-variant-caps: all-small-caps;
+    letter-spacing: 0.06em;
+  }
+  /* Faint paper texture on panels in the Parchment theme */
+  :where(.paper):not(.fixed):not(.absolute):not(.sticky) {
+    position: relative;
+  }
+  .paper {
+    isolation: isolate;
+  }
+  .paper::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    opacity: var(--wa-grain-opacity);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  .scroll-thin {
+    scrollbar-width: thin;
+    scrollbar-color: var(--wa-line-strong) transparent;
+  }
 }
 
-/* Custom sleek scrollbars for research panels */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: rgba(15, 23, 42, 0.4);
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(100, 116, 139, 0.45);
-  border-radius: 3px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.7);
+  background: var(--wa-line-strong);
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
 }
 
+/* MapLibre chrome */
 .maplibregl-ctrl-attrib {
-  background: rgba(9, 13, 22, 0.7) !important;
-  color: #94a3b8 !important;
+  background: color-mix(in srgb, var(--wa-surface) 85%, transparent) !important;
+  color: var(--wa-ink-muted) !important;
   font-size: 10px !important;
+  border-radius: 6px 0 0 0;
 }
 .maplibregl-ctrl-attrib a {
-  color: #cbd5e1 !important;
+  color: var(--wa-ink) !important;
+}
+.maplibregl-ctrl-attrib-button {
+  filter: var(--wa-attrib-filter, none);
+}
+[data-theme='dark'] {
+  --wa-attrib-filter: invert(1);
 }
 
-/* ==========================================================================
-   Full Light Mode Theme (html.light) — Crisp Archival / Alabaster Workbench
-   ========================================================================== */
-html.light body,
-html.light .bg-\[\#090d16\] {
-  background-color: #f4f6f9 !important;
-  color: #0f172a !important;
+/* Sonner toast theming */
+[data-sonner-toaster] [data-sonner-toast] {
+  background: var(--wa-surface-2) !important;
+  color: var(--wa-ink) !important;
+  border: 1px solid var(--wa-line) !important;
+  box-shadow: var(--wa-shadow-float) !important;
+  font-family: var(--font-sans);
 }
 
-html.light .bg-slate-950,
-html.light .bg-slate-950\/96,
-html.light .bg-slate-950\/95,
-html.light .bg-slate-950\/85,
-html.light .bg-slate-950\/80 {
-  background-color: rgba(255, 255, 255, 0.96) !important;
+@keyframes wa-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.animate-fade-in {
+  animation: wa-fade-in 180ms ease-out both;
 }
 
-html.light .bg-slate-950\/60 {
-  background-color: #f8fafc !important;
+@keyframes wa-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
 }
 
-html.light .bg-slate-900,
-html.light .bg-slate-900\/90,
-html.light .bg-slate-900\/80,
-html.light .bg-slate-900\/70,
-html.light .bg-slate-900\/60 {
-  background-color: #f1f5f9 !important;
-}
-
-html.light .hover\:bg-slate-900:hover,
-html.light .hover\:bg-slate-900\/90:hover,
-html.light .hover\:bg-slate-900\/80:hover,
-html.light .hover\:bg-slate-800:hover {
-  background-color: #e2e8f0 !important;
-}
-
-html.light .bg-slate-800 {
-  background-color: #e2e8f0 !important;
-}
-
-html.light .hover\:bg-slate-700:hover {
-  background-color: #cbd5e1 !important;
-}
-
-html.light .bg-amber-950\/20 {
-  background-color: #fffbeb !important;
-}
-
-html.light .bg-amber-500\/10,
-html.light .bg-amber-500\/15,
-html.light .bg-amber-500\/20 {
-  background-color: rgba(217, 119, 6, 0.14) !important;
-}
-
-html.light .bg-sky-950\/90,
-html.light .bg-sky-950\/85 {
-  background-color: rgba(240, 249, 255, 0.96) !important;
-}
-
-html.light .bg-sky-500\/15,
-html.light .bg-sky-500\/20 {
-  background-color: rgba(2, 132, 199, 0.12) !important;
-}
-
-html.light .bg-emerald-600\/20,
-html.light .bg-emerald-500\/20 {
-  background-color: rgba(5, 150, 105, 0.12) !important;
-}
-
-html.light .bg-rose-500\/20 {
-  background-color: rgba(225, 29, 72, 0.12) !important;
-}
-
-html.light .bg-purple-500\/15,
-html.light .bg-purple-500\/20 {
-  background-color: rgba(126, 34, 206, 0.1) !important;
-}
-
-/* Light Mode Borders & Dividers */
-html.light .border-slate-800,
-html.light .border-slate-800\/90,
-html.light .border-slate-800\/80,
-html.light .border-slate-700,
-html.light .border-slate-700\/90,
-html.light .border-slate-700\/80,
-html.light .border-slate-700\/70 {
-  border-color: #cbd5e1 !important;
-}
-
-html.light .divide-slate-800 > :not([hidden]) ~ :not([hidden]),
-html.light .divide-slate-800\/80 > :not([hidden]) ~ :not([hidden]),
-html.light .divide-slate-800\/70 > :not([hidden]) ~ :not([hidden]),
-html.light .divide-slate-800\/60 > :not([hidden]) ~ :not([hidden]) {
-  border-color: #e2e8f0 !important;
-}
-
-/* Light Mode Typography (High Contrast) */
-html.light .text-white,
-html.light .text-slate-100 {
-  color: #0f172a !important;
-}
-html.light .text-slate-200 {
-  color: #1e293b !important;
-}
-html.light .text-slate-300 {
-  color: #334155 !important;
-}
-html.light .text-slate-400 {
-  color: #475569 !important;
-}
-html.light .text-slate-500 {
-  color: #64748b !important;
-}
-html.light .hover\:text-white:hover,
-html.light .hover\:text-slate-200:hover {
-  color: #0f172a !important;
-}
-
-html.light .text-amber-200,
-html.light .text-amber-300,
-html.light .text-amber-300\/90,
-html.light .text-amber-400 {
-  color: #b45309 !important;
-}
-html.light .text-rose-200,
-html.light .text-rose-300,
-html.light .text-rose-400 {
-  color: #be123c !important;
-}
-html.light .text-emerald-200,
-html.light .text-emerald-300,
-html.light .text-emerald-400 {
-  color: #047857 !important;
-}
-html.light .text-sky-100,
-html.light .text-sky-200,
-html.light .text-sky-300,
-html.light .text-sky-400,
-html.light .text-sky-400\/90 {
-  color: #0369a1 !important;
-}
-html.light .text-purple-200 {
-  color: #6b21a8 !important;
-}
-
-html.light ::-webkit-scrollbar-track {
-  background: #f1f5f9;
-}
-html.light ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-}
-html.light ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
-}
-
-html.light .maplibregl-ctrl-attrib {
-  background: rgba(255, 255, 255, 0.85) !important;
-  color: #475569 !important;
-}
-html.light .maplibregl-ctrl-attrib a {
-  color: #0f172a !important;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
 }

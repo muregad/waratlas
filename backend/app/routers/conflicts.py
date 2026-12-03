@@ -408,6 +408,10 @@ async def get_timeline_histogram(
     bins: int = Query(default=120, ge=10, le=400),
     domain_start: int = Query(default=-3000),
     domain_end: int = Query(default=2026),
+    edges: str | None = Query(
+        default=None,
+        description="Optional comma-separated ascending bin boundary years (e.g. era-weighted edges)",
+    ),
 ) -> TimelineHistogramResponse:
     """Time-bucketed conflict intensity & fatality histogram for the timeline scrubber.
     Ignores the active time window so researchers see the full temporal context while scrubbing.
@@ -415,21 +419,45 @@ async def get_timeline_histogram(
     pool = get_pool()
     where_sql, params = build_where_clause(filters, alias="c", ignore_time=True)
 
-    span = max(domain_end - domain_start, 1)
-    step = max(span // bins, 1)
+    parsed_edges: list[int] | None = None
+    if edges:
+        try:
+            raw_vals = sorted({int(x.strip()) for x in edges.split(",") if x.strip()})
+            if len(raw_vals) >= 2:
+                parsed_edges = raw_vals[:401]
+        except ValueError:
+            parsed_edges = None
 
-    p_ds = f"${len(params) + 1}"
-    p_de = f"${len(params) + 2}"
-    p_step = f"${len(params) + 3}"
+    if parsed_edges:
+        starts = parsed_edges[:-1]
+        ends = [b - 1 for b in parsed_edges[1:]]
+        p_starts = f"${len(params) + 1}"
+        p_ends = f"${len(params) + 2}"
+        buckets_sql = f"SELECT * FROM unnest({p_starts}::int[], {p_ends}::int[]) AS t(bin_start, bin_end)"
+        extra_params: list[Any] = [starts, ends]
+        res_min = starts[0]
+        res_max = ends[-1]
+    else:
+        span = max(domain_end - domain_start, 1)
+        step = max(span // bins, 1)
+        p_ds = f"${len(params) + 1}"
+        p_de = f"${len(params) + 2}"
+        p_step = f"${len(params) + 3}"
+        buckets_sql = f"""
+            SELECT
+                gs AS bin_start,
+                LEAST(gs + {p_step} - 1, {p_de}) AS bin_end
+            FROM generate_series({p_ds}::int, {p_de}::int, {p_step}::int) AS gs
+        """
+        extra_params = [domain_start, domain_end, step]
+        res_min = domain_start
+        res_max = domain_end
 
     async with pool.acquire() as conn:
         rows = await conn.fetch(
             f"""
             WITH buckets AS (
-                SELECT
-                    gs AS bin_start,
-                    LEAST(gs + {p_step} - 1, {p_de}) AS bin_end
-                FROM generate_series({p_ds}::int, {p_de}::int, {p_step}::int) AS gs
+                {buckets_sql}
             ),
             filtered AS (
                 SELECT
@@ -455,14 +483,12 @@ async def get_timeline_histogram(
             ORDER BY b.bin_start ASC
             """,
             *params,
-            domain_start,
-            domain_end,
-            step,
+            *extra_params,
         )
 
     return TimelineHistogramResponse(
-        min_year=domain_start,
-        max_year=domain_end,
+        min_year=res_min,
+        max_year=res_max,
         bins=[
             HistogramBin(
                 start_year=int(r["bin_start"]),

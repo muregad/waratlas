@@ -1,8 +1,17 @@
+import { CONFLICT_TYPES, ERAS, hexToRgba } from '../theme/palette';
+
 export function formatYear(year: number, precision?: string): string {
   const prefix = precision === 'circa' || precision === 'century' ? 'c. ' : '';
   if (year < 0) return `${prefix}${Math.abs(year)} BCE`;
   if (year === 0) return `${prefix}1 BCE`;
   return `${prefix}${year} CE`;
+}
+
+/** Compact year for axes: "3000 BC", "1453". */
+export function formatYearShort(year: number): string {
+  if (year < 0) return `${Math.abs(year)} BC`;
+  if (year === 0) return '1 BC';
+  return String(year);
 }
 
 export function formatYearRange(
@@ -14,9 +23,22 @@ export function formatYearRange(
   if (startYear === endYear) {
     return formatYear(startYear, startPrecision);
   }
-  const s = formatYear(startYear, startPrecision);
-  const e = formatYear(endYear, endPrecision);
-  return `${s} – ${e}`;
+  // Collapse the era suffix when both ends share it: "1914 – 1918 CE"
+  if (startYear > 0 && endYear > 0 && !startPrecision?.match(/circa|century/) && !endPrecision?.match(/circa|century/)) {
+    return `${startYear} – ${endYear} CE`;
+  }
+  return `${formatYear(startYear, startPrecision)} – ${formatYear(endYear, endPrecision)}`;
+}
+
+/** Parse "500 BCE", "500 BC", "-500", "1453", "1453 CE" into a signed year. */
+export function parseYearInput(raw: string): number | null {
+  const s = raw.trim().toUpperCase().replace(/\s+/g, ' ');
+  if (!s) return null;
+  const m = s.match(/^(-?\d{1,4})\s*(BCE|BC|CE|AD)?$/);
+  if (!m) return null;
+  let y = Number(m[1]);
+  if (m[2] === 'BCE' || m[2] === 'BC') y = -Math.abs(y);
+  return y;
 }
 
 export function formatNumber(n?: number | null): string {
@@ -26,31 +48,39 @@ export function formatNumber(n?: number | null): string {
   return n.toLocaleString();
 }
 
-export const CONFLICT_TYPE_COLORS: Record<string, { hex: string; rgba: [number, number, number, number]; label: string }> = {
-  interstate: { hex: '#EF4444', rgba: [239, 68, 68, 220], label: 'Interstate' },
-  civil: { hex: '#F59E0B', rgba: [245, 158, 11, 220], label: 'Civil War' },
-  colonial: { hex: '#A855F7', rgba: [168, 85, 247, 220], label: 'Colonial / Conquest' },
-  rebellion: { hex: '#EC4899', rgba: [236, 72, 153, 220], label: 'Rebellion / Uprising' },
-  religious: { hex: '#38BDF8', rgba: [56, 189, 248, 220], label: 'Religious' },
-  proxy: { hex: '#14B8A6', rgba: [20, 184, 166, 220], label: 'Proxy War' },
-  independence: { hex: '#22C55E', rgba: [34, 197, 94, 220], label: 'Independence' },
-  succession: { hex: '#EAB308', rgba: [234, 179, 8, 220], label: 'Succession / Dynastic' },
-  other: { hex: '#94A3B8', rgba: [148, 163, 184, 210], label: 'Other' },
-};
+export function humanize(s?: string | null): string {
+  if (!s) return '';
+  return s.replace(/_/g, ' ');
+}
 
-export function getTypeColor(types?: string[]): { hex: string; rgba: [number, number, number, number]; label: string } {
+export function durationLabel(startYear: number, endYear: number, durationDays?: number | null): string {
+  if (durationDays != null && durationDays > 0 && durationDays < 365) {
+    if (durationDays < 2) return '1 day';
+    if (durationDays < 60) return `${durationDays} days`;
+    return `${Math.round(durationDays / 30)} months`;
+  }
+  const yrs = Math.max(0, endYear - startYear);
+  if (yrs === 0) return '< 1 year';
+  return `${yrs} year${yrs === 1 ? '' : 's'}`;
+}
+
+/**
+ * Legacy colour API kept for compatibility (dark-theme variant).
+ * Prefer `primaryTypeColor(types, theme)` from theme/palette.
+ */
+export const CONFLICT_TYPE_COLORS: Record<string, { hex: string; rgba: [number, number, number, number]; label: string }> =
+  Object.fromEntries(
+    Object.entries(CONFLICT_TYPES).map(([k, v]) => [k, { hex: v.dark, rgba: hexToRgba(v.dark, 220), label: v.label }])
+  );
+
+export function getTypeColor(types?: string[]) {
   const primary = types?.[0] || 'other';
   return CONFLICT_TYPE_COLORS[primary] || CONFLICT_TYPE_COLORS.other;
 }
 
 export const ERA_PRESETS = [
   { id: 'all', label: 'All History', start: -3000, end: 2026 },
-  { id: 'bronze', label: 'Bronze Age', start: -3000, end: -1200 },
-  { id: 'classical', label: 'Classical Antiquity', start: -1200, end: 500 },
-  { id: 'medieval', label: 'Medieval', start: 500, end: 1500 },
-  { id: 'early_modern', label: 'Early Modern', start: 1500, end: 1789 },
-  { id: '19c', label: 'Long 19th C.', start: 1789, end: 1914 },
-  { id: 'modern', label: 'Modern Era', start: 1914, end: 2026 },
+  ...ERAS.map((e) => ({ id: e.id, label: e.label, start: e.start, end: e.end })),
 ];
 
 export function formatMetricLabel(metric: string): string {

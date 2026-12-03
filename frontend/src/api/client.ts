@@ -51,38 +51,68 @@ export function buildFilterQueryParams(
   return sp.toString();
 }
 
-async function fetchJson<T>(path: string): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`);
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+    this.name = 'ApiError';
+  }
+}
+
+async function fetchJson<T>(path: string, signal?: AbortSignal): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, { signal });
+  } catch (err) {
+    if ((err as Error)?.name === 'AbortError') throw err;
+    throw new ApiError(0, 'Cannot reach the WarAtlas API');
+  }
   if (!res.ok) {
-    const msg = await res.text();
-    throw new Error(`API ${res.status}: ${msg}`);
+    const msg = await res.text().catch(() => '');
+    throw new ApiError(res.status, `API ${res.status}: ${msg}`);
   }
   return res.json() as Promise<T>;
 }
 
 export const api = {
-  suggest: (q: string, limit = 10) =>
+  health: (signal?: AbortSignal) => fetchJson<{ status: string }>('/api/health', signal),
+
+  suggest: (q: string, limit = 10, signal?: AbortSignal) =>
     fetchJson<SearchSuggestResponse>(
-      `/api/v1/conflicts/suggest?q=${encodeURIComponent(q)}&limit=${limit}`
+      `/api/v1/conflicts/suggest?q=${encodeURIComponent(q)}&limit=${limit}`,
+      signal
     ),
 
-  getMapConflicts: (f: FilterState, limit = 20000) =>
-    fetchJson<ConflictMapResponse>(`/api/v1/conflicts/map?${buildFilterQueryParams(f, { limit })}`),
+  getMapConflicts: (f: FilterState, limit = 20000, signal?: AbortSignal) =>
+    fetchJson<ConflictMapResponse>(
+      `/api/v1/conflicts/map?${buildFilterQueryParams(f, { limit })}`,
+      signal
+    ),
 
-  getFacets: (f: FilterState) =>
-    fetchJson<FacetsResponse>(`/api/v1/conflicts/facets?${buildFilterQueryParams(f)}`),
+  getFacets: (f: FilterState, signal?: AbortSignal) =>
+    fetchJson<FacetsResponse>(`/api/v1/conflicts/facets?${buildFilterQueryParams(f)}`, signal),
 
-  getHistogram: (f: FilterState, domainStart: number, domainEnd: number, bins = 120) =>
+  /** `edges` (ascending years) requests explicit, e.g. era-weighted, bins. */
+  getHistogram: (
+    f: FilterState,
+    domainStart: number,
+    domainEnd: number,
+    opts: { bins?: number; edges?: number[] } = {},
+    signal?: AbortSignal
+  ) =>
     fetchJson<TimelineHistogramResponse>(
       `/api/v1/conflicts/histogram?${buildFilterQueryParams(f, {
         domain_start: domainStart,
         domain_end: domainEnd,
-        bins,
-      })}`
+        bins: opts.bins ?? 120,
+        edges: opts.edges?.length ? opts.edges.join(',') : undefined,
+      })}`,
+      signal
     ),
 
-  getDossier: (id: string) =>
-    fetchJson<ConflictDossier>(`/api/v1/conflicts/${encodeURIComponent(id)}`),
+  getDossier: (id: string, signal?: AbortSignal) =>
+    fetchJson<ConflictDossier>(`/api/v1/conflicts/${encodeURIComponent(id)}`, signal),
 
   getCausalGraph: (id: string, depth = 2) =>
     fetchJson<CausalGraphResponse>(
@@ -94,9 +124,10 @@ export const api = {
       `/api/v1/conflicts/compare?ids=${encodeURIComponent(ids.join(','))}`
     ),
 
-  getAnalyticsSummary: (f: FilterState, bbox?: string | null) =>
+  getAnalyticsSummary: (f: FilterState, bbox?: string | null, signal?: AbortSignal) =>
     fetchJson<AnalyticsSummaryResponse>(
-      `/api/v1/analytics/summary?${buildFilterQueryParams(f, bbox ? { bbox } : undefined)}`
+      `/api/v1/analytics/summary?${buildFilterQueryParams(f, bbox ? { bbox } : undefined)}`,
+      signal
     ),
 
   getBorderSnapshots: () => fetchJson<BorderSnapshotsResponse>('/api/v1/borders/snapshots'),

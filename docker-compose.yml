@@ -1,3 +1,5 @@
+name: waratlas
+
 services:
   postgres:
     image: postgis/postgis:16-3.4-alpine
@@ -44,3 +46,4 @@ services:
 
 volumes:
   pgdata:
+    name: waratlas_pgdata
