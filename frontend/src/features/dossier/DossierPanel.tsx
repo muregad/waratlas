@@ -308,6 +308,11 @@ export const DossierPanel: React.FC<DossierPanelProps> = ({
             UCDP #{dossier.ucdp_conflict_id}
           </span>
         )}
+        {dossier.brecke_id && (
+          <span className="px-2.5 py-1 rounded-lg bg-surface-2 border border-line text-ink-muted font-num text-[11px]">
+            Brecke #{dossier.brecke_id}
+          </span>
+        )}
         <Button variant="ghost" size="xs" icon={Copy} onClick={copyBibtex}>
           Copy BibTeX
         </Button>

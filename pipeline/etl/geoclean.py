@@ -18,12 +18,24 @@ COARSE_CENTROIDS: set[tuple[int, int]] = {
     (44, 29),    # COW/UCDP Middle East
     (21, 4),     # COW Africa
     (21, 2),     # UCDP Africa
-    (-98, 39),   # COW Western Hemisphere
+    (-98, 39),   # COW/Brecke Western Hemisphere
+    (-64, -16),  # Brecke South America
     (14, 49),    # COW Europe
     (15, 48),    # UCDP Europe
+    (10, 48),    # Brecke Western Europe
+    (32, 50),    # Brecke Eastern Europe
+    (44, 33),    # Brecke Middle East
+    (8, 32),     # Brecke North Africa
+    (2, 11),     # Brecke West Africa
+    (36, -4),    # Brecke East/Southern Africa
+    (68, 41),    # Brecke Central Asia
+    (78, 22),    # Brecke South Asia
+    (106, 12),   # Brecke Southeast Asia
+    (114, 34),   # Brecke East Asia
     (95, 24),    # UCDP Asia
     (-75, 8),    # UCDP Americas
     (135, -24),  # COW Oceania
+    (18, 32),    # COW/Brecke Global
     (-160, 0),   # Pacific Ocean
     (-130, -45), # South Pacific
     (-30, 0),    # Mid-Atlantic

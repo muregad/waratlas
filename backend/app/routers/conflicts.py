@@ -560,7 +560,17 @@ async def _fetch_dossier(conn: Any, identifier: str) -> ConflictDossier:
         FROM conflict_belligerents cb
         JOIN polities p ON p.id = cb.polity_id
         WHERE cb.conflict_id = $1
-        ORDER BY cb.side, cb.role, p.name
+        ORDER BY
+            cb.side,
+            CASE cb.role
+                WHEN 'initiator' THEN 0
+                WHEN 'defender' THEN 1
+                WHEN 'belligerent' THEN 2
+                WHEN 'ally' THEN 3
+                WHEN 'proxy_backer' THEN 4
+                ELSE 5
+            END,
+            p.name
         """,
         cid,
     )

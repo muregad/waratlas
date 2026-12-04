@@ -52,6 +52,8 @@ MUTED_PALETTE = [
     "#826470", "#59836D", "#9B7B5C", "#6A768C", "#8A6D53",
 ]
 
+UNCLAIMED_LABELS = {"", "unclaimed", "unknown", "unclaimed / unknown", "null", "none", "antarctica", "?"}
+
 
 def _stable_color(name: str) -> str:
     h = int(hashlib.md5(name.encode("utf-8")).hexdigest()[:8], 16)
@@ -63,6 +65,8 @@ def fetch_historical_borders(raw_dir: Path) -> list[dict[str, Any]]:
     borders_dir.mkdir(parents=True, exist_ok=True)
 
     records: list[dict[str, Any]] = []
+    skipped_unclaimed = 0
+
     with httpx.Client(follow_redirects=True) as client:
         for idx, (snap_year, fname) in enumerate(HISTORICAL_SNAPSHOTS):
             cache_path = borders_dir / fname
@@ -94,8 +98,9 @@ def fetch_historical_borders(raw_dir: Path) -> list[dict[str, Any]]:
                 if not geom or geom.get("type") not in ("Polygon", "MultiPolygon"):
                     continue
                 props = feat.get("properties") or {}
-                name = (props.get("NAME") or props.get("SUBJECTO") or props.get("PARTOF") or "Unclaimed / Unknown").strip()
-                if not name or name.lower() in ("unclaimed", "null", "none"):
+                raw_name = str(props.get("NAME") or props.get("SUBJECTO") or props.get("PARTOF") or "").strip()
+                if raw_name.lower() in UNCLAIMED_LABELS:
+                    skipped_unclaimed += 1
                     continue
                 prec = props.get("BORDERPRECISION")
                 try:
@@ -108,12 +113,15 @@ def fetch_historical_borders(raw_dir: Path) -> list[dict[str, Any]]:
                         "snapshot_year": snap_year,
                         "valid_from": valid_from,
                         "valid_to": valid_to,
-                        "polity_name": name,
+                        "polity_name": raw_name,
                         "border_precision": prec_int,
-                        "color_hex": _stable_color(name),
+                        "color_hex": _stable_color(raw_name),
                         "geom_geojson": json.dumps(geom),
                     }
                 )
 
-    console.log(f"[bold green]Loaded {len(records):,} historical border polygons across {len(HISTORICAL_SNAPSHOTS)} eras[/]")
+    console.log(
+        f"[bold green]Loaded {len(records):,} named historical border polygons across {len(HISTORICAL_SNAPSHOTS)} eras[/] "
+        f"(filtered {skipped_unclaimed:,} unnamed/unclaimed fragments)"
+    )
     return records

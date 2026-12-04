@@ -7,7 +7,8 @@ from typing import Any
 import psycopg
 from rich.console import Console
 
-from etl.models import slugify
+from etl.models import compute_duration_days, slugify
+from etl.polities_norm import POLITY_CATALOG, normalize_polity_name
 from etl.resolve import ResolvedDataset
 
 console = Console()
@@ -23,19 +24,27 @@ SOURCES_CATALOG = [
     ),
     (
         "cow",
-        "Correlates of War Project (COW)",
+        "Correlates of War Project (COW v4.0 / v4.1)",
         "https://correlatesofwar.org/",
         "@book{sarkees2010resort, title={Resort to War: 1816-2007}, author={Sarkees, Meredith Reid and Wayman, Frank Whelon}, year={2010}, publisher={CQ Press}}",
         "Academic / Open Research",
-        "Gold-standard quantitative war dataset (1816–present) covering Inter-state, Intra-state, and Extra-state wars.",
+        "Quantitative war dataset (1816–2007) covering Inter-state, Intra-state, and Extra-state wars with state and non-state combatant fatalities.",
     ),
     (
         "ucdp",
-        "UCDP/PRIO Armed Conflict Dataset",
+        "UCDP/PRIO Armed Conflict & Battle-Related Deaths (v24.1)",
         "https://ucdp.uu.se/",
         "@article{gleditsch2002armed, title={Armed Conflict 1946-2001: A New Dataset}, author={Gleditsch, Nils Petter and Wallensteen, Peter and Eriksson, Mikael and Sollenberg, Margareta and Strand, H{\\aa}vard}, journal={Journal of Peace Research}, year={2002}}",
         "CC BY 4.0",
-        "Uppsala Conflict Data Program & Peace Research Institute Oslo modern armed conflict dataset (1946–present).",
+        "Uppsala Conflict Data Program & PRIO Armed Conflict Dataset (1946–2023) paired with empirical UCDP Battle-Related Deaths (low/best/high).",
+    ),
+    (
+        "brecke",
+        "Peter Brecke Conflict Catalog (1400–2000 CE)",
+        "https://brecke.inta.gatech.edu/research/conflict-catalog/",
+        "@unpublished{brecke1999violent, title={Violent Conflicts 1400 A.D. to the Present in Different Regions of the World}, author={Brecke, Peter}, year={1999}, note={Georgia Institute of Technology}}",
+        "Academic / Open Research",
+        "Long-run quantitative catalog of violent political conflicts (1400–2000 CE) recording total and military fatalities across 12 global regions.",
     ),
     (
         "curated",
@@ -70,10 +79,15 @@ def load_to_postgis(
     db_url: str,
     dataset: ResolvedDataset,
     border_records: list[dict[str, Any]] | None = None,
+    clean_reset: bool = False,
 ) -> None:
-    """Idempotently load sources, polities, persons, conflicts, relations, estimates, and historical borders."""
+    """Idempotently load sources, polities (with regime lineage), persons, conflicts, relations, estimates, and borders."""
     with psycopg.connect(db_url, autocommit=False) as conn:
         with conn.cursor() as cur:
+            if clean_reset and dataset.conflicts:
+                console.log("[cyan]Resetting conflict, polity, person, estimate & audit tables for clean canonical load...[/]")
+                cur.execute("TRUNCATE TABLE conflicts, polities, persons RESTART IDENTITY CASCADE")
+
             # 1. Upsert provenance sources
             source_id_map: dict[str, str] = {}
             for code, name, url, bibtex, lic, desc in SOURCES_CATALOG:
@@ -94,7 +108,8 @@ def load_to_postgis(
                 source_id_map[code] = cur.fetchone()[0]
 
             # 2. Upsert conflicts (pass 1: core attributes + geometries)
-            console.log(f"[cyan]Upserting {len(dataset.conflicts):,} canonical conflicts into PostGIS...[/]")
+            if dataset.conflicts:
+                console.log(f"[cyan]Upserting {len(dataset.conflicts):,} canonical conflicts into PostGIS...[/]")
             slug_to_uuid: dict[str, str] = {}
             qid_to_uuid: dict[str, str] = {}
 
@@ -104,7 +119,10 @@ def load_to_postgis(
                 theater_json = json.dumps(c.theater_geojson) if c.theater_geojson else None
                 dur_days = c.duration_days
                 if dur_days is None:
-                    dur_days = max(1, (c.end_year - c.start_year) * 365) if c.end_year > c.start_year else 1
+                    dur_days = compute_duration_days(
+                        c.start_year, c.start_month, c.start_day,
+                        c.end_year, c.end_month, c.end_day,
+                    )
                 safe_qid = c.wikidata_qid if (c.wikidata_qid and c.wikidata_qid not in seen_qids) else None
                 if safe_qid:
                     seen_qids.add(safe_qid)
@@ -149,9 +167,17 @@ def load_to_postgis(
                         alt_names = EXCLUDED.alt_names,
                         granularity = EXCLUDED.granularity,
                         start_year = EXCLUDED.start_year,
+                        start_month = EXCLUDED.start_month,
+                        start_day = EXCLUDED.start_day,
+                        start_precision = EXCLUDED.start_precision,
                         end_year = EXCLUDED.end_year,
+                        end_month = EXCLUDED.end_month,
+                        end_day = EXCLUDED.end_day,
+                        end_precision = EXCLUDED.end_precision,
+                        duration_days = EXCLUDED.duration_days,
                         era = EXCLUDED.era,
                         region = EXCLUDED.region,
+                        modern_countries = EXCLUDED.modern_countries,
                         conflict_types = EXCLUDED.conflict_types,
                         drivers = EXCLUDED.drivers,
                         geographic_scope = EXCLUDED.geographic_scope,
@@ -165,6 +191,7 @@ def load_to_postgis(
                         civilian_deaths_best = COALESCE(EXCLUDED.civilian_deaths_best, conflicts.civilian_deaths_best),
                         cow_war_num = COALESCE(EXCLUDED.cow_war_num, conflicts.cow_war_num),
                         ucdp_conflict_id = COALESCE(EXCLUDED.ucdp_conflict_id, conflicts.ucdp_conflict_id),
+                        brecke_id = COALESCE(EXCLUDED.brecke_id, conflicts.brecke_id),
                         wikipedia_url = COALESCE(EXCLUDED.wikipedia_url, conflicts.wikipedia_url),
                         source_codes = EXCLUDED.source_codes,
                         location_name = COALESCE(EXCLUDED.location_name, conflicts.location_name),
@@ -211,20 +238,36 @@ def load_to_postgis(
                         (parent_id, cid),
                     )
                     linked_parents += 1
-            console.log(f"[green]Linked {linked_parents:,} child battles/campaigns to parent wars[/]")
+            if dataset.conflicts:
+                console.log(f"[green]Linked {linked_parents:,} child battles/campaigns to parent wars[/]")
 
-            # 4. Upsert Polities, Belligerents, Commanders, Estimates, and Causal Relations
+            # 4. Upsert Polities (with POLITY_CATALOG metadata & lineage), Belligerents, Commanders, Estimates, Relations
             polity_cache: dict[str, str] = {}
             person_cache: dict[str, str] = {}
-
             seen_polity_qids: set[str] = set()
 
-            def get_or_create_polity(name: str, ptype: str, cow_code: int | None, qid: str | None, color: str | None) -> str:
+            def get_or_create_polity(
+                name: str,
+                ptype: str,
+                cow_code: int | None,
+                qid: str | None,
+                color: str | None,
+                sy: int | None = None,
+                ey: int | None = None,
+            ) -> str:
+                cat = POLITY_CATALOG.get(name)
+                if cat:
+                    ptype = cat.polity_type
+                    cow_code = cow_code or cat.cow_code
+                    qid = cat.wikidata_qid or qid
+                    sy = cat.start_year if cat.start_year is not None else sy
+                    ey = cat.end_year if cat.end_year is not None else ey
+
                 pslug = slugify(name)
                 if pslug in polity_cache:
                     return polity_cache[pslug]
                 if qid:
-                    cur.execute("SELECT id::text, slug FROM polities WHERE wikidata_qid = %s LIMIT 1", (qid,))
+                    cur.execute("SELECT id::text FROM polities WHERE wikidata_qid = %s LIMIT 1", (qid,))
                     ex_q = cur.fetchone()
                     if ex_q:
                         polity_cache[pslug] = ex_q[0]
@@ -234,14 +277,16 @@ def load_to_postgis(
                     seen_polity_qids.add(safe_pqid)
                 cur.execute(
                     """
-                    INSERT INTO polities (slug, name, polity_type, cow_code, wikidata_qid, color_hex)
-                    VALUES (%s, %s, %s, %s, %s, %s)
+                    INSERT INTO polities (slug, name, polity_type, start_year, end_year, cow_code, wikidata_qid, color_hex)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                     ON CONFLICT (slug) DO UPDATE SET
-                        cow_code = COALESCE(EXCLUDED.cow_code, polities.cow_code),
+                        start_year = COALESCE(polities.start_year, EXCLUDED.start_year),
+                        end_year = COALESCE(polities.end_year, EXCLUDED.end_year),
+                        cow_code = COALESCE(polities.cow_code, EXCLUDED.cow_code),
                         wikidata_qid = COALESCE(polities.wikidata_qid, EXCLUDED.wikidata_qid)
                     RETURNING id::text
                     """,
-                    (pslug, name, ptype, cow_code, safe_pqid, color or _polity_color(name)),
+                    (pslug, name, ptype, sy, ey, cow_code, safe_pqid, color or _polity_color(name)),
                 )
                 pid = cur.fetchone()[0]
                 polity_cache[pslug] = pid
@@ -251,6 +296,12 @@ def load_to_postgis(
                 key = name.lower().strip()
                 if key in person_cache:
                     return person_cache[key]
+                if qid:
+                    cur.execute("SELECT id::text FROM persons WHERE wikidata_qid = %s LIMIT 1", (qid,))
+                    ex_q = cur.fetchone()
+                    if ex_q:
+                        person_cache[key] = ex_q[0]
+                        return ex_q[0]
                 cur.execute("SELECT id::text FROM persons WHERE lower(name) = %s LIMIT 1", (key,))
                 existing = cur.fetchone()
                 if existing:
@@ -270,7 +321,9 @@ def load_to_postgis(
                     continue
 
                 for b in c.belligerents:
-                    pid = get_or_create_polity(b.polity_name, b.polity_type, b.cow_code, b.wikidata_qid, b.color_hex)
+                    pid = get_or_create_polity(
+                        b.polity_name, b.polity_type, b.cow_code, b.wikidata_qid, b.color_hex, b.start_year, b.end_year
+                    )
                     cur.execute(
                         """
                         INSERT INTO conflict_belligerents (conflict_id, polity_id, side, role, joined_year, left_year, side_outcome, notes)
@@ -312,7 +365,12 @@ def load_to_postgis(
                     )
 
                 for rel in c.relations:
-                    target_id = slug_to_uuid.get(rel.target_slug)
+                    target_id = None
+                    if rel.target_slug and rel.target_slug in slug_to_uuid:
+                        target_id = slug_to_uuid[rel.target_slug]
+                    elif rel.target_wikidata_qid and rel.target_wikidata_qid in qid_to_uuid:
+                        target_id = qid_to_uuid[rel.target_wikidata_qid]
+                    rel_src = source_id_map.get("wikidata") if rel.target_wikidata_qid else source_id_map.get("curated")
                     if target_id and target_id != cid:
                         cur.execute(
                             """
@@ -321,8 +379,55 @@ def load_to_postgis(
                             ON CONFLICT (source_conflict_id, target_conflict_id, relation_type) DO UPDATE SET
                                 notes = COALESCE(EXCLUDED.notes, conflict_relations.notes)
                             """,
-                            (cid, target_id, rel.relation_type, rel.notes, source_id_map.get("curated")),
+                            (cid, target_id, rel.relation_type, rel.notes, rel_src),
                         )
+
+            # Link historical regime succession chains (parent_polity_id) across POLITY_CATALOG
+            linked_lineage = 0
+            for pname, pmeta in POLITY_CATALOG.items():
+                if not pmeta.predecessor:
+                    continue
+                child_pid = polity_cache.get(slugify(pname))
+                pred_pid = polity_cache.get(slugify(pmeta.predecessor))
+                if child_pid and pred_pid and child_pid != pred_pid:
+                    cur.execute(
+                        "UPDATE polities SET parent_polity_id = %s::uuid WHERE id = %s::uuid",
+                        (pred_pid, child_pid),
+                    )
+                    linked_lineage += 1
+            if linked_lineage:
+                console.log(f"[green]Linked {linked_lineage:,} historical regime-succession lineages (parent_polity_id)[/]")
+
+            # Populate structured polity biographical summaries across all polities
+            cur.execute("""
+                WITH stats AS (
+                    SELECT
+                        p.id,
+                        COUNT(DISTINCT cb.conflict_id) AS c_cnt,
+                        MIN(c.start_year) AS first_yr,
+                        MAX(c.end_year) AS last_yr,
+                        par.name AS pred_name
+                    FROM polities p
+                    LEFT JOIN conflict_belligerents cb ON cb.polity_id = p.id
+                    LEFT JOIN conflicts c ON c.id = cb.conflict_id
+                    LEFT JOIN polities par ON par.id = p.parent_polity_id
+                    GROUP BY p.id, par.name
+                )
+                UPDATE polities p
+                SET summary = CONCAT(
+                    p.name, ' — historical ', p.polity_type, ' actor',
+                    CASE
+                        WHEN p.start_year IS NOT NULL AND p.end_year IS NOT NULL THEN CONCAT(' (', p.start_year, '–', p.end_year, ')')
+                        WHEN p.start_year IS NOT NULL THEN CONCAT(' (est. ', p.start_year, ')')
+                        ELSE ''
+                    END,
+                    CASE WHEN s.pred_name IS NOT NULL THEN CONCAT(', succeeding ', s.pred_name) ELSE '' END,
+                    '. Documented across ', s.c_cnt, ' recorded conflict(s)',
+                    CASE WHEN s.first_yr IS NOT NULL THEN CONCAT(' spanning ', s.first_yr, ' to ', s.last_yr, '.') ELSE '.' END
+                )
+                FROM stats s
+                WHERE p.id = s.id AND p.summary IS NULL
+            """)
 
             # 5. Entity Resolution Audit Log
             for entry in dataset.audit_entries:
@@ -341,20 +446,28 @@ def load_to_postgis(
                     (entry.source_code, entry.source_record_id, cid, entry.match_method, entry.match_score),
                 )
 
-            # 6. Historical Borders (replace cleanly if provided)
+            # 6. Historical Borders (replace cleanly & link polity_id where matching polity exists)
             if border_records:
                 console.log(f"[cyan]Loading {len(border_records):,} historical border polygons into PostGIS...[/]")
                 cur.execute("TRUNCATE TABLE historical_borders")
+                cur.execute("SELECT slug, id::text FROM polities")
+                db_polity_slugs = {r[0]: r[1] for r in cur.fetchall()}
+
                 hb_source_id = source_id_map.get("historical_basemaps")
+                linked_borders = 0
                 for br in border_records:
+                    norm_bname = normalize_polity_name(br["polity_name"], br["snapshot_year"])
+                    matched_pid = db_polity_slugs.get(slugify(norm_bname)) or db_polity_slugs.get(slugify(br["polity_name"]))
+                    if matched_pid:
+                        linked_borders += 1
                     cur.execute(
                         """
                         INSERT INTO historical_borders (
-                            snapshot_year, valid_from, valid_to, polity_name,
+                            snapshot_year, valid_from, valid_to, polity_name, polity_id,
                             border_precision, color_hex, source_id, geom
                         )
                         VALUES (
-                            %s, %s, %s, %s, %s, %s, %s::uuid,
+                            %s, %s, %s, %s, %s::uuid, %s, %s, %s::uuid,
                             ST_Multi(ST_CollectionExtract(ST_MakeValid(ST_SetSRID(ST_GeomFromGeoJSON(%s), 4326)), 3))
                         )
                         """,
@@ -363,12 +476,14 @@ def load_to_postgis(
                             br["valid_from"],
                             br["valid_to"],
                             br["polity_name"],
+                            matched_pid,
                             br["border_precision"],
                             br["color_hex"],
                             hb_source_id,
                             br["geom_geojson"],
                         ),
                     )
+                console.log(f"[green]Linked {linked_borders:,} historical border polygons directly to canonical polities[/]")
 
         conn.commit()
     console.log("[bold green]PostGIS load committed successfully![/]")

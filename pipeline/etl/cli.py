@@ -10,13 +10,14 @@ from etl.audit import run_audit
 from etl.geoclean import audit_and_fix_locations
 from etl.hierarchy import reconcile_conflict_hierarchy
 from etl.loader import load_to_postgis
-from etl.summaries import enrich_all_summaries
 from etl.resolve import resolve_entities
 from etl.sources.borders import fetch_historical_borders
+from etl.sources.brecke import fetch_brecke
 from etl.sources.cow import fetch_cow
 from etl.sources.enrichment import get_curated_backbone
 from etl.sources.ucdp import fetch_ucdp
 from etl.sources.wikidata import fetch_wikidata
+from etl.summaries import enrich_all_summaries
 
 app = typer.Typer(help="WarAtlas reproducible multi-source historical ETL pipeline.")
 console = Console()
@@ -36,20 +37,21 @@ def run_all(
     skip_wikidata: bool = typer.Option(False, help="Skip live Wikidata SPARQL extraction"),
     skip_borders: bool = typer.Option(False, help="Skip historical basemaps border download"),
 ) -> None:
-    """Fetch all sources (Curated Backbone, COW, UCDP, Wikidata, Historical Basemaps), resolve entities, and load PostGIS."""
+    """Fetch all sources (Curated Backbone, COW, UCDP+BRD, Brecke, Wikidata, Historical Basemaps), resolve entities, and load PostGIS."""
     console.rule("[bold cyan]WarAtlas Full Historical ETL Pipeline")
     raw_records = get_curated_backbone()
     console.log(f"[green]Loaded {len(raw_records):,} curated landmark wars & decisive battles[/]")
 
     raw_records.extend(fetch_cow(RAW_DIR))
     raw_records.extend(fetch_ucdp(RAW_DIR))
+    raw_records.extend(fetch_brecke(RAW_DIR))
     if not skip_wikidata:
         raw_records.extend(fetch_wikidata(RAW_DIR))
 
     resolved = resolve_entities(raw_records, overrides_path=OVERRIDES_PATH)
     borders = [] if skip_borders else fetch_historical_borders(RAW_DIR)
 
-    load_to_postgis(db_url=db_url, dataset=resolved, border_records=borders)
+    load_to_postgis(db_url=db_url, dataset=resolved, border_records=borders, clean_reset=True)
     reconcile_conflict_hierarchy(db_url=db_url, raw_dir=RAW_DIR)
     audit_and_fix_locations(db_url=db_url)
     enrich_all_summaries(db_url=db_url, raw_dir=RAW_DIR)
@@ -87,8 +89,7 @@ def load_borders_only(
 ) -> None:
     """Fetch and load only historical political border snapshots into PostGIS."""
     borders = fetch_historical_borders(RAW_DIR)
-    from etl.resolve import ResolvedDataset
-    load_to_postgis(db_url=db_url, dataset=ResolvedDataset(), border_records=borders)
+    load_to_postgis(db_url=db_url, dataset=ResolvedDataset(), border_records=borders, clean_reset=False)
 
 
 @app.command("audit")

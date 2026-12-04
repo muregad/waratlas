@@ -15,7 +15,7 @@
 
 ## Overview
 
-**WarAtlas** bridges quantitative political science datasets (**Correlates of War**, **UCDP/PRIO**) and encyclopedic historical knowledge graphs (**Wikidata / Wikipedia**) with **time-synced historical political borders** (`2000 BCE – 2010 CE`) inside a museum-grade cartographic research workbench.
+**WarAtlas** bridges quantitative political science & historical conflict catalogs (**Correlates of War**, **UCDP/PRIO + Battle-Related Deaths**, **Peter Brecke's Conflict Catalog**) and encyclopedic knowledge graphs (**Wikidata / Wikipedia**) with **time-synced historical political borders** (`2000 BCE – 2010 CE`) inside a museum-grade cartographic research workbench.
 
 Rather than flattening disputed historiography into a single unattributed number on a modern basemap, WarAtlas preserves:
 
@@ -99,9 +99,10 @@ flowchart LR
     subgraph Sources["Upstream Historical & Academic Data"]
         S1["Wikidata SPARQL + Wikipedia"]
         S2["Correlates of War (v4.0 / v4.1)"]
-        S3["UCDP/PRIO ACD (v24.1)"]
-        S4["Historiographical Backbone"]
-        S5["Historical Basemaps (29 Eras)"]
+        S3["UCDP/PRIO ACD + BRD (v24.1)"]
+        S4["Brecke Conflict Catalog (1400–2000)"]
+        S5["Historiographical Backbone"]
+        S6["Historical Basemaps (29 Eras)"]
     end
 
     subgraph ETL["Python ETL & Entity Resolution (pipeline/)"]
@@ -141,24 +142,25 @@ flowchart LR
 
 ## Corpus Coverage & Data Sources
 
-Running the reproducible pipeline (`make etl`) reconciles **14,730 raw source records** into **14,288 canonical georeferenced conflicts** (`2600 BCE – 2026 CE`), **6,391 parent-linked child battles/campaigns**, **2,363 historical polities**, **954 provenance estimates**, and **11,234 historical border polygons**.
+Running the reproducible pipeline (`make etl`) reconciles **16,178 raw source records** into **15,448 canonical georeferenced conflicts** (`2601 BCE – 2026 CE`, **730** cross-source merges across **425** multi-source conflicts), **7,697 parent-linked child battles/campaigns**, **3,876 historical polities** (with **68** regime-succession lineages), **1,518 commanders**, **2,459 provenance estimates**, **71 causal graph edges**, and **7,144 named historical border polygons**.
 
 | Source | Temporal Horizon | Contributed Records | Role |
 | :--- | :--- | ---: | :--- |
-| **Wikidata & Wikipedia** | 2600 BCE – 2026 CE | 13,453 | Global wars, campaigns, battles, sieges, coordinates (`P625`), hierarchies (`P361`), participants (`P710`) |
-| **Correlates of War (COW)** | 1816 – 2007 CE | 586 | Standardized inter-/intra-/extra-state typologies, initiator flags, outcomes, military battle deaths |
-| **UCDP/PRIO ACD v24.1** | 1946 – 2023 CE | 277 | Post-WWII conflict IDs, intensity tiers, territorial/governmental incompatibilities |
-| **Historiographical Backbone** | 2500 BCE – 2026 CE | 65 | Multi-polygon war theaters, causal DAG edges, structured *Casus Belli* / aftermath, low/best/high ranges |
-| **Historical Basemaps** | 2000 BCE – 2010 CE | 11,234 polygons | 29 chronological world border snapshots served via Martin MVT |
+| **Wikidata & Wikipedia** | 2601 BCE – 2026 CE | 13,774 | Global wars, campaigns, battles, sieges, coordinates (`P625`), hierarchies (`P361`), participants & commanders (`P710`/`P4791`), causal edges (`P1542`/`P1478`) |
+| **Brecke Conflict Catalog** | 1400 – 2000 CE | 1,295 | Pre-industrial & modern conflict catalog contributing `1,198` empirical total & military fatality series |
+| **Correlates of War (COW)** | 1816 – 2007 CE | 581 | Inter-/intra-/extra-state typologies, initiator flags, outcomes, `TransTo` escalations, state & non-state combatant battle deaths |
+| **UCDP/PRIO ACD + BRD v24.1** | 1946 – 2023 CE | 296 | Post-WWII conflict IDs, incompatibilities, multi-year rebel actors, and empirical `bd_low`/`bd_best`/`bd_high` battle deaths |
+| **Historiographical Backbone** | 2500 BCE – 2026 CE | 65 | Multi-polygon war theaters, causal DAG edges, structured *Casus Belli* / aftermath, Clodfelter/White fatality ranges |
+| **Historical Basemaps** | 2000 BCE – 2010 CE | 7,144 polygons | 29 chronological world border snapshots linked to canonical polities and served via Martin MVT |
 
-| Historical Era | Conflicts | Wars | Battles & Sieges | Mean Certainty |
-| :--- | ---: | ---: | ---: | ---: |
-| Bronze Age & Early Antiquity (`< 1200 BCE`) | 11 | 5 | 6 | 0.505 |
-| Classical Antiquity (`1200 BCE – 499 CE`) | 890 | 174 | 609 | 0.643 |
-| Post-Classical & Medieval (`500 – 1499 CE`) | 2,548 | 300 | 1,998 | 0.778 |
-| Early Modern (`1500 – 1788 CE`) | 2,928 | 342 | 2,344 | 0.914 |
-| Long 19th Century (`1789 – 1913 CE`) | 3,897 | 653 | 2,931 | 0.919 |
-| Modern & Contemporary (`1914 – 2026 CE`) | 4,014 | 1,205 | 2,181 | 0.928 |
+| Historical Era | Conflicts | Wars | Battles & Sieges |
+| :--- | ---: | ---: | ---: |
+| Bronze Age & Early Antiquity (`< 1200 BCE`) | 10 | 4 | 6 |
+| Classical Antiquity (`1200 BCE – 499 CE`) | 906 | 177 | 620 |
+| Post-Classical & Medieval (`500 – 1499 CE`) | 2,704 | 404 | 2,048 |
+| Early Modern (`1500 – 1788 CE`) | 3,418 | 735 | 2,425 |
+| Long 19th Century (`1789 – 1913 CE`) | 4,283 | 966 | 3,016 |
+| Modern & Contemporary (`1914 – 2026 CE`) | 4,127 | 1,271 | 2,234 |
 
 ---
 
@@ -178,9 +180,9 @@ Running the reproducible pipeline (`make etl`) reconciles **14,730 raw source re
 │   ├── app/routers/            # conflicts, polities, analytics, exports
 │   ├── app/services/           # Dynamic parameterized SQL filter builder & streaming exporters
 │   └── tests/test_api.py       # End-to-end API, histogram edge-binning & spatial query tests
-├── pipeline/                   # Reproducible multi-source ETL & 4-stage entity resolution
+├── pipeline/                   # Reproducible multi-source ETL, polity lineage & entity resolution
 │   ├── config/overrides.yaml   # Human-in-the-loop alias merge overrides
-│   └── etl/                    # wikidata, cow, ucdp, borders, enrichment, resolve, loader, audit
+│   └── etl/                    # wikidata, cow, ucdp, brecke, borders, enrichment, polities_norm, resolve, hierarchy, loader
 ├── frontend/                   # React 19 + TypeScript + Vite + Tailwind v4 + Radix UI + WebGL stack
 │   ├── .env.example            # Optional CARTO Basemaps API key config
 │   └── src/

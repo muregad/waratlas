@@ -112,11 +112,16 @@ export const ActorsView: React.FC<ActorsViewProps> = ({ belligerents, commanders
         </div>
       )}
 
-      {/* Third parties & Mediators */}
+      {/* Unaligned Participants, Third Parties & Mediators */}
       {others.length > 0 && (
         <div className="rounded-xl bg-surface-2 border border-line p-3 space-y-1.5 shadow-card">
-          <div className="text-[10.5px] smallcaps font-semibold text-ink-faint">
-            Co-Belligerents, Faction C & Mediators
+          <div className="flex items-center justify-between">
+            <span className="text-[10.5px] smallcaps font-semibold text-ink-faint">
+              {sideA.length === 0 && sideB.length === 0
+                ? 'Documented Belligerents & Participants'
+                : 'Additional Co-Belligerents, Faction C & Mediators'}
+            </span>
+            <span className="font-num text-[10px] text-ink-faint">{others.length}</span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
             {others.map((b) => (

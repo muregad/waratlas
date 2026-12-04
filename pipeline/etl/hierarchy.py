@@ -155,23 +155,22 @@ def _temporally_compatible(
     c_start, c_end = child["start_year"], child["end_year"]
     p_start, p_end = parent["start_year"], parent["end_year"]
 
-    # Prevent battle/siege from being parent of a war/theater/campaign
-    if (
-        GRAN_RANK.get(parent["granularity"], 5) > GRAN_RANK.get(child["granularity"], 5)
-        and parent["granularity"] in ("battle", "siege")
-    ):
+    # Prevent smaller tactical engagements from becoming parents of wars/theaters/campaigns
+    if GRAN_RANK.get(parent["granularity"], 5) > GRAN_RANK.get(child["granularity"], 5):
         return False
 
+    c_span = max(0, c_end - c_start)
+    p_span = max(0, p_end - p_start)
+
     if strict_enclosure:
-        if c_start < p_start - 3 or c_end > p_end + 3:
+        if c_start < p_start - 2 or c_end > p_end + 2:
             return False
-        c_span = max(0, c_end - c_start)
-        p_span = max(0, p_end - p_start)
         return p_span + 2 >= c_span
 
-    # For explicit Wikidata P361 links: require genuine temporal overlap (handles formal post-war treaties
-    # such as Eastern Front 1941-1955 -> WWII 1939-1945 or Second Sino-Japanese War 1937-1945 -> WWII)
-    if c_end < p_start - 3 or c_start > p_end + 3:
+    # Require genuine temporal containment within ±2 years (rejecting multi-year overhang onto 1-year stubs)
+    if c_start < p_start - 2 or c_end > p_end + 2:
+        return False
+    if c_span > p_span + 2:
         return False
     return True
 
@@ -191,9 +190,8 @@ def _would_create_cycle(
     return False
 
 
-# High-precision textual patterns linking orphaned battles whose Wikidata description names their war
 DESC_WAR_PATTERNS: list[tuple[re.Pattern[str], str]] = [
-    (re.compile(r"\b(world war ii|second world war|ww\s*ii|ww\s*2)\b", re.I), "second-world-war"),
+    (re.compile(r"\b(world war ii|second world war|ww\s*ii|ww\s*2|sino-japanese\b.*193[789])\b", re.I), "second-world-war"),
     (re.compile(r"\b(world war i|first world war|great war|ww\s*i|ww\s*1)\b", re.I), "first-world-war"),
     (re.compile(r"\bamerican civil war\b", re.I), "american-civil-war"),
     (re.compile(r"\bamerican revolutionary war\b|\bamerican war of independence\b", re.I), "american-revolutionary-war"),
@@ -234,11 +232,19 @@ DESC_WAR_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\byom kippur war\b", re.I), "yom-kippur-war"),
 ]
 
+# Explicit sub-war links preventing double-counting in root war fatality aggregations
+EXPLICIT_SUBWAR_PARENTS: dict[str, str] = {
+    "third-sino-japanese": "second-world-war",
+    "second-sino-japanese-war": "second-world-war",
+    "russo-finnish": "second-world-war",
+    "winter-war": "second-world-war",
+    "continuation-war": "second-world-war",
+}
+
 
 def reconcile_conflict_hierarchy(db_url: str, raw_dir: Path) -> None:
-    """Resolve full transitive Wikidata P361 chains + description/temporal matching
-    across ALL conflicts in PostGIS so every battle, siege, campaign, and theater
-    links cleanly up to its parent campaign and enclosing war.
+    """Resolve full transitive Wikidata P361 chains + description/temporal matching across ALL conflicts,
+    prune invalid temporal links, and propagate parent coalition sides down to child battles/campaigns.
     """
     cache_path = raw_dir / "wikidata" / "hierarchy_p361_graph.json"
 
@@ -274,26 +280,41 @@ def reconcile_conflict_hierarchy(db_url: str, raw_dir: Path) -> None:
             if qid:
                 by_qid[qid] = cid
 
-        # Also build normalized war-name index for high-precision title lookup from descriptions
+        # Prune any pre-existing temporally incompatible parent links loaded from raw P361
+        pruned_ids: list[str] = []
+        for cid, pid in list(parent_map.items()):
+            if pid and pid in by_id:
+                if not _temporally_compatible(by_id[cid], by_id[pid]):
+                    parent_map[cid] = None
+                    pruned_ids.append(cid)
+
         war_name_index: list[tuple[re.Pattern[str], str]] = list(DESC_WAR_PATTERNS)
         for cid, rec in by_id.items():
             if rec["granularity"] == "war" and len(rec["name"]) >= 12:
-                # Only exact distinctive war names (e.g., "Peloponnesian War", "English Civil War", "Winter War")
                 n = rec["name"].strip()
                 if any(w in n.lower() for w in ("war", "rebellion", "crusade", "revolt", "revolution", "conquest", "uprising")):
                     war_name_index.append((re.compile(r"\b" + re.escape(n) + r"\b", re.I), rec["slug"]))
 
-        # 1. Fetch transitive P361 graph for ALL conflicts that have a wikidata_qid
         all_qids = [rec["wikidata_qid"] for rec in by_id.values() if rec["wikidata_qid"]]
         p361_graph = fetch_full_p361_graph(all_qids, cache_path)
 
-        # 2. Traverse P361 graph via BFS for every unlinked conflict (and check existing links for broken/invalid ones)
         updates: dict[str, str] = {}
         linked_via_p361_direct = 0
         linked_via_p361_transitive = 0
         linked_via_description = 0
 
-        # Sort children first (battles/sieges -> campaigns/theaters -> sub-wars) so hierarchy resolves cleanly
+        # Explicit sub-war links (e.g. Third Sino-Japanese 1937-1941 -> WWII)
+        for cid, rec in by_id.items():
+            if parent_map.get(cid) is not None:
+                continue
+            for prefix, target_slug in EXPLICIT_SUBWAR_PARENTS.items():
+                if rec["slug"].startswith(prefix) and target_slug in by_slug:
+                    tid = by_slug[target_slug]
+                    if tid != cid and not _would_create_cycle(cid, tid, parent_map):
+                        parent_map[cid] = tid
+                        updates[cid] = tid
+                        break
+
         ordered_ids = sorted(
             by_id.keys(),
             key=lambda i: (-GRAN_RANK.get(by_id[i]["granularity"], 5), by_id[i]["start_year"]),
@@ -301,7 +322,6 @@ def reconcile_conflict_hierarchy(db_url: str, raw_dir: Path) -> None:
 
         for cid in ordered_ids:
             rec = by_id[cid]
-            # Keep already valid non-cycle parent links (except if we can link a rootless campaign/theater/war upward!)
             if parent_map.get(cid) is not None:
                 continue
 
@@ -310,10 +330,9 @@ def reconcile_conflict_hierarchy(db_url: str, raw_dir: Path) -> None:
             hop_dist = 0
 
             if qid and qid in p361_graph:
-                # BFS through P361 edges up to depth 5 to find the closest compatible ancestor in our DB
                 q: deque[tuple[str, int]] = deque((p, 1) for p in p361_graph[qid])
                 visited: set[str] = {qid}
-                candidates: list[tuple[int, int, str]] = []  # (hop, gran_rank, ancestor_id)
+                candidates: list[tuple[int, int, str]] = []
 
                 while q:
                     cur_q, dist = q.popleft()
@@ -326,7 +345,6 @@ def reconcile_conflict_hierarchy(db_url: str, raw_dir: Path) -> None:
                         anc = by_id[anc_id]
                         if _temporally_compatible(rec, anc) and not _would_create_cycle(cid, anc_id, parent_map):
                             candidates.append((dist, GRAN_RANK.get(anc["granularity"], 5), anc_id))
-                            # Don't need to keep walking past a valid immediate campaign/theater/war unless we want closest hop
                             continue
 
                     if dist < 5 and cur_q in p361_graph:
@@ -335,12 +353,10 @@ def reconcile_conflict_hierarchy(db_url: str, raw_dir: Path) -> None:
                                 q.append((nxt, dist + 1))
 
                 if candidates:
-                    # Prefer smallest hop distance; tie-break by preferring specific campaign/theater over giant war, or war if same hop
                     candidates.sort(key=lambda x: (x[0], -x[1]))
                     hop_dist = candidates[0][0]
                     chosen_parent = candidates[0][2]
 
-            # 3. High-precision description + temporal fallback for unlinked non-war engagements
             if chosen_parent is None and rec["granularity"] != "war":
                 text = f"{rec['name']} {rec['summary']}"
                 for pat, target_slug in war_name_index:
@@ -364,18 +380,127 @@ def reconcile_conflict_hierarchy(db_url: str, raw_dir: Path) -> None:
                 parent_map[cid] = chosen_parent
                 updates[cid] = chosen_parent
 
-        # 4. Also prune any existing cycle or temporally impossible link just in case
         console.log(
-            f"[bold green]Hierarchy reconciliation found {len(updates):,} new parent links[/] "
-            f"(P361 direct: {linked_via_p361_direct:,}, P361 transitive multi-hop: {linked_via_p361_transitive:,}, "
-            f"description+temporal: {linked_via_description:,})"
+            f"[bold green]Hierarchy reconciliation:[/] {len(updates):,} linked "
+            f"(P361 direct: {linked_via_p361_direct:,}, P361 multi-hop: {linked_via_p361_transitive:,}, "
+            f"desc+temporal: {linked_via_description:,}; pruned {len(pruned_ids)} invalid temporal links)"
         )
 
         with conn.cursor() as cur:
+            if pruned_ids:
+                cur.execute(
+                    "UPDATE conflicts SET parent_conflict_id = NULL WHERE id = ANY(%s::uuid[])",
+                    (pruned_ids,),
+                )
             for cid, pid in updates.items():
                 cur.execute(
                     "UPDATE conflicts SET parent_conflict_id = %s::uuid WHERE id = %s::uuid",
                     (pid, cid),
                 )
+
+            # Propagate parent/root war coalition sides (side_a / side_b) down to child battles/campaigns
+            # whose Wikidata participants were stored as unaligned 'participant'
+            cur.execute("""
+                WITH RECURSIVE root_chain AS (
+                    SELECT id AS child_id, parent_conflict_id AS anc_id, 1 AS depth
+                    FROM conflicts
+                    WHERE parent_conflict_id IS NOT NULL
+                    UNION ALL
+                    SELECT rc.child_id, c.parent_conflict_id, rc.depth + 1
+                    FROM root_chain rc
+                    JOIN conflicts c ON c.id = rc.anc_id
+                    WHERE c.parent_conflict_id IS NOT NULL AND rc.depth < 6
+                ),
+                anc_sides AS (
+                    SELECT DISTINCT ON (rc.child_id, pb.polity_id)
+                        rc.child_id,
+                        pb.polity_id,
+                        pb.side,
+                        pb.side_outcome
+                    FROM root_chain rc
+                    JOIN conflict_belligerents pb ON pb.conflict_id = rc.anc_id
+                    WHERE pb.side IN ('side_a', 'side_b')
+                      AND NOT EXISTS (
+                          SELECT 1 FROM conflict_belligerents pb2
+                          WHERE pb2.conflict_id = pb.conflict_id
+                            AND pb2.polity_id = pb.polity_id
+                            AND pb2.side <> pb.side
+                      )
+                    ORDER BY rc.child_id, pb.polity_id, rc.depth ASC
+                ),
+                both_sides_children AS (
+                    SELECT child_id
+                    FROM anc_sides a
+                    JOIN conflict_belligerents cb
+                      ON cb.conflict_id = a.child_id AND cb.polity_id = a.polity_id AND cb.side = 'participant'
+                    GROUP BY child_id
+                    HAVING COUNT(DISTINCT a.side) >= 2
+                )
+                UPDATE conflict_belligerents cb
+                SET side = a.side,
+                    side_outcome = CASE WHEN cb.side_outcome = 'unknown' THEN a.side_outcome ELSE cb.side_outcome END
+                FROM anc_sides a
+                JOIN both_sides_children bsc ON bsc.child_id = a.child_id
+                WHERE cb.conflict_id = a.child_id
+                  AND cb.polity_id = a.polity_id
+                  AND cb.side = 'participant'
+                  AND NOT EXISTS (
+                      SELECT 1 FROM conflict_belligerents ex
+                      WHERE ex.conflict_id = cb.conflict_id
+                        AND ex.polity_id = cb.polity_id
+                        AND ex.side = a.side
+                  )
+            """)
+            inherited_cnt = cur.rowcount
+            console.log(
+                f"[bold green]Propagated {inherited_cnt:,} two-sided battle/campaign belligerent alignments[/] from parent war coalitions"
+            )
+
+            # Convert any remaining half-empty one-sided belligerent rows (where side_b is empty or side_a is empty)
+            # into honest 'participant' alignments so no conflict displays a broken one-sided Versus table
+            cur.execute("""
+                WITH one_sided AS (
+                    SELECT conflict_id
+                    FROM conflict_belligerents
+                    GROUP BY conflict_id
+                    HAVING (COUNT(*) FILTER (WHERE side = 'side_a') > 0 AND COUNT(*) FILTER (WHERE side = 'side_b') = 0)
+                        OR (COUNT(*) FILTER (WHERE side = 'side_b') > 0 AND COUNT(*) FILTER (WHERE side = 'side_a') = 0)
+                )
+                UPDATE conflict_belligerents cb
+                SET side = 'participant'
+                FROM one_sided os
+                WHERE cb.conflict_id = os.conflict_id
+                  AND cb.side IN ('side_a', 'side_b')
+                  AND NOT EXISTS (
+                      SELECT 1 FROM conflict_belligerents ex
+                      WHERE ex.conflict_id = cb.conflict_id
+                        AND ex.polity_id = cb.polity_id
+                        AND ex.side = 'participant'
+                  )
+            """)
+            demoted_one_sided = cur.rowcount
+            if demoted_one_sided:
+                console.log(f"[green]Normalized {demoted_one_sided:,} incomplete single-sided actor entries to 'participant'[/]")
+
+            # Ensure parent conflict canonical casualties are never lower than their deadliest child engagement
+            cur.execute("""
+                WITH max_children AS (
+                    SELECT parent_conflict_id AS pid, MAX(casualties_best) AS max_child_cas
+                    FROM conflicts
+                    WHERE parent_conflict_id IS NOT NULL AND casualties_best IS NOT NULL
+                    GROUP BY parent_conflict_id
+                )
+                UPDATE conflicts p
+                SET casualties_best = GREATEST(COALESCE(p.casualties_best, 0), mc.max_child_cas),
+                    casualties_high = CASE
+                        WHEN p.casualties_high IS NOT NULL THEN GREATEST(p.casualties_high, mc.max_child_cas)
+                        ELSE p.casualties_high
+                    END
+                FROM max_children mc
+                WHERE p.id = mc.pid
+                  AND p.casualties_best IS NOT NULL
+                  AND p.casualties_best < mc.max_child_cas
+            """)
+
         conn.commit()
     console.log("[bold green]Updated PostGIS conflict hierarchy successfully![/]")

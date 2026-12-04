@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import date
 import re
 from typing import Any
 from pydantic import BaseModel, Field
@@ -30,23 +31,66 @@ def classify_era(year: int) -> str:
 def classify_region(lon: float | None, lat: float | None) -> str:
     if lon is None or lat is None:
         return "Global"
+    # Central & Western Pacific islands (Hawaii/Pearl Harbor, Midway, Polynesia)
+    if lon < -130 and -45 <= lat <= 35:
+        return "Southeast Asia & Oceania"
+    if lon > 155:
+        return "Southeast Asia & Oceania"
     if lon < -30:
         return "Americas"
+    # Anatolia, Levant, Mesopotamia, Arabian Peninsula, Iran & South Caucasus
+    if 26 <= lon <= 63 and 12 <= lat < 41.8:
+        # Exclude Greece, Balkans & Crimea/Ukraine
+        if not (lon < 29.5 and lat >= 36.5) and not (lon < 40.0 and lat >= 41.2):
+            return "Middle East & North Africa"
+    if -20 <= lon <= 63 and 12 <= lat < 35:
+        return "Middle East & North Africa"
     if -30 <= lon <= 60 and lat >= 35:
         return "Europe"
-    if -20 <= lon <= 65 and 12 <= lat < 35:
-        return "Middle East & North Africa"
-    if -20 <= lon <= 55 and lat < 12:
+    if -25 <= lon <= 55 and lat < 12:
         return "Sub-Saharan Africa"
     if 55 < lon <= 90 and lat >= 35:
         return "Central Asia"
-    if 65 < lon <= 95 and 5 <= lat < 35:
+    if 63 < lon <= 95 and 5 <= lat < 35:
         return "South Asia"
     if 90 < lon <= 155 and lat >= 20:
         return "East Asia"
     if 90 < lon <= 180 and lat < 20:
         return "Southeast Asia & Oceania"
     return "Global"
+
+
+def compute_duration_days(
+    sy: int,
+    sm: int | None,
+    sd: int | None,
+    ey: int,
+    em: int | None,
+    ed: int | None,
+) -> int:
+    """Compute realistic conflict duration in days using month/day precision when available."""
+    if ey < sy:
+        sy, ey = ey, sy
+        sm, em = em, sm
+        sd, ed = ed, sd
+    if sy > 0 and ey > 0 and (sm is not None or em is not None):
+        try:
+            m1 = min(12, max(1, sm or 1))
+            m2 = min(12, max(1, em or m1 if sy == ey else em or 12))
+            d1 = min(28, max(1, sd or 1))
+            d2 = min(28, max(1, ed or (d1 if (sy == ey and m1 == m2) else 28)))
+            dt1 = date(sy, m1, d1)
+            dt2 = date(ey, m2, d2)
+            return max(1, (dt2 - dt1).days + 1)
+        except ValueError:
+            pass
+    if ey > sy:
+        m_diff = ((em or 6) - (sm or 6)) * 30
+        return max(1, (ey - sy) * 365 + m_diff)
+    if sm is not None and em is not None and em >= sm:
+        d_diff = (ed or 15) - (sd or 1) if em > sm else max(0, (ed or 1) - (sd or 1))
+        return max(1, (em - sm) * 30 + d_diff + 1)
+    return 1
 
 
 class RawEstimate(BaseModel):
@@ -62,13 +106,15 @@ class RawEstimate(BaseModel):
 class RawBelligerent(BaseModel):
     polity_name: str
     polity_type: str = "state"
-    side: str = "side_a"  # side_a | side_b | side_c | mediator
+    side: str = "side_a"  # side_a | side_b | side_c | mediator | participant
     role: str = "belligerent"
     joined_year: int | None = None
     left_year: int | None = None
     side_outcome: str = "unknown"
     cow_code: int | None = None
     wikidata_qid: str | None = None
+    start_year: int | None = None
+    end_year: int | None = None
     color_hex: str | None = None
     notes: str | None = None
 
@@ -82,7 +128,8 @@ class RawCommander(BaseModel):
 
 
 class RawRelation(BaseModel):
-    target_slug: str
+    target_slug: str | None = None
+    target_wikidata_qid: str | None = None
     relation_type: str  # triggered | preceded_by | part_of | concurrent_theater | proxy_of | truce_broken_by
     notes: str | None = None
 

@@ -22,10 +22,10 @@
   urlcolor=blue!65!black
 }
 
-\definecolor{accent}{HTML}{1E3A5F}
-\definecolor{slatebg}{HTML}{F4F6F9}
+\definecolor{accent}{HTML}{8B2E2E}
+\definecolor{slatebg}{HTML}{F8F4EA}
 
-\title{\textbf{WarAtlas: A Provenance-Preserving Spatiotemporal Research Workbench and Multi-Source Knowledge Graph for Recorded Historical Armed Conflicts (2600~BCE--2026~CE)}}
+\title{\textbf{WarAtlas: A Provenance-Preserving Spatiotemporal Research Workbench and Multi-Source Knowledge Graph for Recorded Historical Armed Conflicts (2601~BCE--2026~CE)}}
 
 \author{
   WarAtlas Research Project \\
@@ -38,7 +38,7 @@
 \maketitle
 
 \begin{abstract}
-Quantitative conflict research and historical cartography suffer from a persistent methodological divide: rigorous political-science datasets such as Correlates of War (COW) and UCDP/PRIO offer high coding consistency but cover only the last two centuries, whereas encyclopedic knowledge graphs span five millennia yet exhibit heterogeneous schemas, coordinate noise, duplicate entities, and undocumented uncertainty. We present \textbf{WarAtlas}, an open, reproducible geohistorical research platform and GPU-accelerated WebGL workbench that unifies multi-source conflict records from 2600~BCE to 2026~CE with time-synchronized historical political boundaries. WarAtlas introduces (1)~a canonical PostgreSQL/PostGIS spatial-temporal schema employing signed astronomical year intervals (\texttt{int4range} GiST indexes), strict parent--child conflict hierarchies ($\text{War} \rightarrow \text{Theater/Campaign} \rightarrow \text{Battle/Siege}$) to prevent mortality double-counting, and non-destructive per-source provenance tables for disputed casualty bounds; (2)~a deterministic multi-stage entity-resolution pipeline reconciling 14,730 raw records from Wikidata, COW, UCDP/PRIO, and a historiographical backbone into 14,288 canonical georeferenced conflicts with 6,391 hierarchical links, 2,363 historical polities, and full audit logging; (3)~dynamic Mapbox Vector Tile (MVT) serving via PostGIS and Martin for 11,234 historical border polygons across 29 chronological snapshots (2000~BCE--2010~CE) at sub-millisecond warm-cache latency; and (4)~an interactive visual analytics workbench featuring piecewise era-weighted temporal navigation, arbitrary polygon spatial querying, interactive causal-network traversal, and reproducible CSV/GeoJSON/Parquet exports with BibTeX provenance. We report an empirical corpus audit quantifying regional and temporal reporting biases across six historical eras and evaluate end-to-end query latency across the full corpus.
+Quantitative conflict research and historical cartography suffer from a persistent methodological divide: structured peace-research datasets such as Correlates of War (COW), UCDP/PRIO, and Brecke's Conflict Catalog offer systematic coding rules over bounded eras, whereas encyclopedic knowledge graphs span five millennia yet exhibit heterogeneous schemas, coordinate noise, entity fragmentation, and undocumented historiographical uncertainty. We present \textbf{WarAtlas}, an open, reproducible geohistorical research platform and GPU-accelerated cartographic workbench that unifies six complementary open data tiers spanning 2601~BCE to 2026~CE with time-synchronized historical political boundaries. WarAtlas introduces (1)~a canonical PostgreSQL/PostGIS spatial-temporal schema employing signed historical year intervals (\texttt{int4range} GiST indexes), strict parent--child conflict hierarchies ($\text{War} \rightarrow \text{Theater/Campaign} \rightarrow \text{Battle/Siege}$) to prevent mortality double-counting, regime-era polity succession lineages, and non-destructive per-source provenance tables for disputed casualty bounds; (2)~a deterministic multi-stage entity-resolution and geospatial-repair pipeline reconciling 16,178 raw records across Wikidata, Peter Brecke's Conflict Catalog (1400--2000~CE), COW (v4.0/4.1), UCDP/PRIO + Battle-Related Deaths (v24.1), and a historiographical backbone into \textbf{15,448 canonical georeferenced conflicts} (730 cross-source merges; 425 multi-source conflicts), 7,697 hierarchical links, 3,876 historical polities, 1,518 commanders, and 2,459 provenance-tracked estimates; (3)~dynamic Mapbox Vector Tile (MVT) serving via PostGIS and Martin for 7,144 named historical border polygons across 29 chronological snapshots (2000~BCE--2010~CE) at sub-millisecond warm-cache latency; and (4)~an \emph{Archival Cartography} visual analytics workbench featuring dual WCAG-AAA semantic themes, era-aligned SVG histogram scrubbing, log-scale source-disagreement dumbbell plots, custom spatial polygon querying, causal-network traversal, and reproducible CSV/GeoJSON/Parquet exports with BibTeX provenance.
 \end{abstract}
 
 \section{Introduction}
@@ -47,172 +47,149 @@ Quantitative conflict research and historical cartography suffer from a persiste
 Understanding the spatial distribution, temporal clustering, institutional drivers, and causal chains of organized violence across human history requires integrating archival historiography, quantitative peace research, and historical Geographic Information Systems (HGIS)~\citep{gregory2007historical}. Despite major advances in each domain, researchers exploring long-run conflict patterns confront four structural obstacles:
 
 \begin{enumerate}[leftmargin=*,itemsep=2pt]
-  \item \textbf{Temporal and Taxonomic Fragmentation.} Standardized academic datasets such as the Correlates of War (COW)~\citep{sarkees2010resort} and the Uppsala Conflict Data Program / Peace Research Institute Oslo (UCDP/PRIO) Armed Conflict Dataset~\citep{gleditsch2002armed,davies2024organized} provide rigorous operational definitions and battle-death thresholds, but begin in 1816 and 1946 respectively. Conversely, pre-modern catalogues such as Brecke~\citep{brecke1999violent}, Clodfelter~\citep{clodfelter2017warfare}, and crowd-curated knowledge graphs such as Wikidata~\citep{vrandecic2014wikidata} extend into antiquity, but lack unified coding schemes, consistent geocoding, and systematic deduplication.
-  \item \textbf{Collapse of Epistemic Uncertainty.} Historical mortality estimates and pre-modern dates frequently diverge by an order of magnitude across primary chronicles and modern historiography~\citep{white2012great}. Many visual timelines flatten conflicting scholarly claims into a single unattributed point estimate, obscuring historiographical disagreement and antiquity dating precision (\emph{circa}, century-level, or disputed).
-  \item \textbf{Cartographic Anachronism and Double-Counting.} Plotting pre-modern conflicts (e.g., the Punic Wars or Mongol Conquests) onto modern nation-state borders distorts geopolitical context, while naive aggregation across flat conflict tables counts both parent wars and their constituent battles, inflating fatality and frequency statistics.
-  \item \textbf{Scalability and Reproducibility.} Browser-only visualizers shipping monolithic static JSON files struggle to support complex faceted queries, arbitrary polygon intersections, recursive causal graph traversal, and sub-second rendering across tens of thousands of georeferenced engagements and complex time-varying border geometries.
+  \item \textbf{Temporal and Taxonomic Fragmentation.} Standardized academic datasets such as the Correlates of War (COW)~\citep{sarkees2010resort} and the Uppsala Conflict Data Program / Peace Research Institute Oslo (UCDP/PRIO) Armed Conflict and Battle-Related Deaths datasets~\citep{gleditsch2002armed,davies2024organized,ucdpbrd2024} provide rigorous operational definitions, but begin in 1816 and 1946 respectively. Early-modern catalogs such as Brecke~\citep{brecke1999violent} extend back to 1400~CE without point geocoding, while encyclopedic syntheses~\citep{clodfelter2017warfare} and collaborative knowledge graphs such as Wikidata~\citep{vrandecic2014wikidata} reach Bronze Age antiquity yet lack unified deduplication, astronomical-to-historical BCE normalization, and clean separation between state polities and individual commanders.
+  \item \textbf{Collapse of Epistemic Uncertainty.} Historical mortality estimates and pre-modern dates frequently diverge by an order of magnitude across primary chronicles and modern historiography~\citep{white2012great}. Conventional timelines flatten conflicting scholarly claims into a single unattributed figure, obscuring historiographical disagreement (e.g., combatant battle deaths vs.\ war-induced famine and epidemic mortality) and dating precision (\emph{circa}, decade, or century).
+  \item \textbf{Cartographic Anachronism and Double-Counting.} Plotting pre-modern conflicts (e.g., the Punic Wars or Mongol Conquests) onto modern nation-state borders distorts geopolitical context, while naive aggregation across flat conflict tables or unmerged cross-dataset war records double-counts parent wars, constituent battles, and state democide totals.
+  \item \textbf{Scalability, Visual Ergonomics, and Reproducibility.} Browser-only visualizers shipping static GeoJSON files struggle to sustain 60~fps rendering, dynamic era-aligned temporal histograms, arbitrary polygon intersections, recursive causal graph traversal, and accessible multi-panel inspection across tens of thousands of engagements.
 \end{enumerate}
 
-To address these gaps, we designed and implemented \textbf{WarAtlas}, a full-stack geohistorical research workbench built on PostgreSQL/PostGIS, the Martin Rust vector tile server, a Python multi-source Extract--Transform--Load (ETL) and entity-resolution pipeline, a FastAPI analytical API, and a React/MapLibre/deck.gl/ECharts/Cytoscape frontend. Our contributions are fourfold:
+To address these gaps, we designed and implemented \textbf{WarAtlas}, a full-stack geohistorical research workbench built on PostgreSQL/PostGIS, the Martin Rust vector tile server, a Python multi-source Extract--Transform--Load (ETL) and entity-resolution pipeline, a FastAPI analytical API, and a modular React~19 / MapLibre~GL / deck.gl / ECharts / Cytoscape / Radix~UI frontend. Our contributions are fourfold:
 
 \begin{itemize}[leftmargin=*,itemsep=2pt]
-  \item A \textbf{provenance-preserving canonical spatial-temporal data model} supporting signed BCE/CE range algebra, explicit epistemic certainty and date-precision metadata, hierarchical conflict trees, causal directed acyclic graphs (DAGs), and non-destructive multi-source claim storage.
-  \item An \textbf{auditable multi-source ETL and entity-resolution pipeline} reconciling Wikidata, COW, UCDP/PRIO, curated historiographical syntheses, and 29 time-sliced historical border snapshots into a reproducible PostGIS database.
-  \item A \textbf{low-latency analytical and cartographic serving architecture} combining dynamic PostGIS \texttt{ST\_AsMVT} vector tiles with GPU-accelerated WebGL layers, piecewise era-weighted timeline scrubbing, and custom spatial polygon querying.
-  \item An \textbf{empirical evaluation} of our 14,288-conflict corpus quantifying era-level certainty gradients, Eurocentric encyclopedic reporting bias versus academic dataset rebalancing, entity-resolution precision, and live system latency.
+  \item A \textbf{provenance-preserving canonical spatial-temporal data model} supporting signed historical BCE/CE interval algebra, explicit epistemic certainty and date-precision metadata, hierarchical conflict trees, regime-era polity succession lineages, causal directed multigraphs, and non-destructive multi-source claim storage.
+  \item An \textbf{auditable six-source ETL, entity-resolution, and geospatial-repair pipeline} reconciling Wikidata/Wikipedia, Brecke's Conflict Catalog, COW, UCDP/PRIO + BRD, curated historiographical syntheses, and 29 historical border snapshots into a reproducible PostGIS database with zero one-sided coalition artifacts or child-exceeding-parent mortality inversions.
+  \item An \textbf{``Archival Cartography'' visual workbench and low-latency serving architecture} combining dynamic PostGIS \texttt{ST\_AsMVT} vector tiles, semantic CSS-token theming (\emph{Parchment} and \emph{Night Ink}), explicit-edge era-weighted timeline histograms, log-scale source-disagreement dumbbell charts, and custom polygon spatial querying.
+  \item An \textbf{empirical evaluation} of our 15,448-conflict corpus quantifying era-level certainty gradients, encyclopedic battle skew versus academic war rebalancing, cross-source entity-resolution precision, and sub-second API/MVT query latency.
 \end{itemize}
 
 \section{Related Work}
 \label{sec:related}
 
-Quantitative conflict databases have traditionally prioritized strict inclusion thresholds over deep historical span. The Correlates of War project~\citep{sarkees2010resort} codified interstate, extrastate, intrastate, and non-state wars from 1816 onward using a 1,000 battle-related deaths threshold per conflict-year. UCDP/PRIO~\citep{gleditsch2002armed,davies2024organized} lowered the annual threshold to 25 battle-related deaths from 1946 onward, and the UCDP Georeferenced Event Dataset (GED)~\citep{sundberg2013introducing} introduced event-level coordinates from 1989 onward. For earlier periods, Brecke~\citep{brecke1999violent} compiled $\sim$3,700 conflicts back to 1400~CE, Dincecco and Onorato~\citep{dincecco2016military} geocoded medieval and early-modern European battles to study urbanization, and Clodfelter~\citep{clodfelter2017warfare} compiled narrative and statistical estimates from 1492--2015.
+Quantitative conflict databases have traditionally traded historical depth for strict coding thresholds. The Correlates of War project~\citep{sarkees2010resort} codified interstate, extrastate, and intrastate wars from 1816 onward using a 1,000 battle-related deaths threshold. UCDP/PRIO~\citep{gleditsch2002armed,davies2024organized} lowered the annual threshold to 25 battle-related deaths from 1946 onward, complemented by annual low/best/high mortality coding in the UCDP Battle-Related Deaths (BRD) dataset~\citep{ucdpbrd2024} and event-level coordinates in UCDP GED~\citep{sundberg2013introducing}. For pre-industrial eras, Brecke~\citep{brecke1999violent} compiled 3,708 violent conflicts from 1400--2000~CE across 12 world regions, Dincecco and Onorato~\citep{dincecco2016military} geocoded European battles (1000--1799~CE), and Clodfelter~\citep{clodfelter2017warfare} synthesized narrative and statistical casualty estimates from 1492 onward.
 
-In parallel, Historical GIS initiatives have reconstructed time-varying political geographies: CShapes~2.0~\citep{schvitz2022mapping} provides daily state polygons from 1886--2019 aligned to COW/UCDP codes, while \texttt{historical-basemaps}~\citep{ourednik2024historical} synthesizes world political boundaries from 2000~BCE to 2010~CE. Collaborative knowledge graphs such as Wikidata~\citep{vrandecic2014wikidata} link tens of thousands of historical battles, sieges, wars, polities, and commanders with geographic coordinates, though without scholarly deduplication or provenance reconciliation. WarAtlas bridges these traditions by treating academic datasets, collaborative knowledge graphs, and historical border archives as composable, provenance-tracked layers within a unified analytical workbench.
+In parallel, Historical GIS initiatives have reconstructed time-varying political boundaries: CShapes~2.0~\citep{schvitz2022mapping} provides state polygons from 1886--2019 aligned to COW/GWNo codes, while \texttt{historical-basemaps}~\citep{ourednik2024historical} synthesizes global polity boundaries from 2000~BCE to 2010~CE. Wikidata~\citep{vrandecic2014wikidata} links tens of thousands of battles, sieges, wars, polities, and commanders with geographic coordinates, but exhibits ISO-8601 astronomical year-zero offsets relative to historical BCE notation, mixes human commanders with state participants in \texttt{P710}, and lacks cross-dataset deduplication. WarAtlas unifies all six data streams as provenance-tracked layers inside a single analytical workbench.
 
 \section{Data Sources and Provenance Architecture}
 \label{sec:sources}
 
-WarAtlas ingests five complementary tiers of open historical and geospatial data, caching all raw upstream artifacts locally for offline reproducibility. Table~\ref{tab:sources} summarizes each contributing source in our evaluated corpus.
+WarAtlas ingests six complementary tiers of open historical and geospatial data, caching all raw upstream extracts locally for offline reproducibility. Table~\ref{tab:sources} summarizes each source's temporal horizon and contribution to the canonical corpus.
 
 \begin{table*}[t]
 \centering
 \caption{Summary of Integrated Data Sources in the WarAtlas Corpus.}
 \label{tab:sources}
 \small
-\begin{tabular}{@{}llrrp{6.2cm}@{}}
+\begin{tabular}{@{}llrrp{6.1cm}@{}}
 \toprule
 \textbf{Source Code} & \textbf{Upstream Dataset} & \textbf{Temporal Span} & \textbf{Records} & \textbf{Primary Analytical Contribution} \\
 \midrule
-\texttt{wikidata} & Wikidata / Wikipedia~\citep{vrandecic2014wikidata} & 2600~BCE--2026~CE & 13,453 & Broadest global coverage across wars, battles, sieges, campaigns; coordinates (\texttt{P625}), hierarchies (\texttt{P361}), participants (\texttt{P710}) \\
-\texttt{cow} & Correlates of War v4.0/4.1~\citep{sarkees2010resort} & 1816--2007~CE & 586 & Standardized inter-/intra-/extra-state typologies, initiator flags, outcomes, military battle deaths \\
-\texttt{ucdp} & UCDP/PRIO ACD v24.1~\citep{gleditsch2002armed,davies2024organized} & 1946--2023~CE & 277 & Post-WWII conflict IDs, intensity tiers, territorial vs.\ governmental incompatibilities, non-state actors \\
-\texttt{curated} & Historiographical Backbone~\citep{clodfelter2017warfare,white2012great} & 2500~BCE--2026~CE & 65 & Multi-theater \texttt{MultiPolygon} footprints, causal chains, structured \emph{casus belli}/aftermath narratives, low/best/high mortality bounds \\
-\texttt{historical\_basemaps} & Historical Basemaps~\citep{ourednik2024historical} & 2000~BCE--2010~CE & 11,234 & 29 time-sliced world political border snapshots served as dynamic MVT vector tiles \\
+\texttt{wikidata} & Wikidata / Wikipedia~\citep{vrandecic2014wikidata} & 2601~BCE--2026~CE & 13,774 & Global wars, campaigns, battles, sieges; coordinates (\texttt{P625}), transitive hierarchies (\texttt{P361}), participants/commanders (\texttt{P710}/\texttt{P4791}), countries (\texttt{P17}), causal links (\texttt{P1542}/\texttt{P1478}), lead extracts \\
+\texttt{brecke} & Brecke Conflict Catalog~\citep{brecke1999violent} & 1400--2000~CE & 1,295 & Early-modern \& industrial conflict catalog contributing 1,198 empirical total and military fatality series across 12 global regions \\
+\texttt{cow} & Correlates of War v4.0/4.1~\citep{sarkees2010resort} & 1816--2007~CE & 581 & Inter-/intra-/extra-state typologies, initiator flags, outcomes, \texttt{TransTo} escalations, state \& non-state combatant battle deaths \\
+\texttt{ucdp} & UCDP/PRIO ACD + BRD v24.1~\citep{gleditsch2002armed,davies2024organized,ucdpbrd2024} & 1946--2023~CE & 296 & Post-WWII conflict IDs, incompatibilities, multi-year state/rebel dyads, and empirical \texttt{bd\_low}/\texttt{bd\_best}/\texttt{bd\_high} battle deaths \\
+\texttt{curated} & Historiographical Backbone~\citep{clodfelter2017warfare,white2012great} & 2500~BCE--2026~CE & 65 & Multi-theater \texttt{MultiPolygon} footprints, verified QIDs, structured \emph{casus belli}/aftermath prose, Clodfelter/White mortality bounds \\
+\texttt{historical\_basemaps} & Historical Basemaps~\citep{ourednik2024historical} & 2000~BCE--2010~CE & 7,144 & 29 time-sliced named world polity border snapshots (1,696 linked to \texttt{polities}) served as dynamic MVT vector tiles \\
 \bottomrule
 \end{tabular}
 \end{table*}
 
-\subsection{Chunked Knowledge-Graph Extraction}
-Querying all historical armed conflicts and battles from Wikidata via a single SPARQL request reliably exceeds the public endpoint's 60-second execution limit. We partition extraction into nine bounded SPARQL slices: (i)~top-level wars, civil wars, and rebellions (\texttt{Q198}, \texttt{Q350604}, \texttt{Q8465}, \texttt{Q124734}, \texttt{Q180684}, \texttt{Q831663}); (ii)~six era-partitioned slices of battles (\texttt{Q178561}) spanning $[-3500,500]$, $[501,1500]$, $[1501,1788]$, $[1789,1913]$, $[1914,1945]$, and $[1946,2026]$; (iii)~sieges (\texttt{Q188055}); and (iv)~belligerent participant links (\texttt{P710}) constrained to entries with English Wikipedia sitelinks. Coordinate extraction uses direct coordinates (\texttt{P625}) with fallback to location coordinates (\texttt{P276/P625}), validating longitude $\lambda \in [-180,180]$ and latitude $\phi \in [-90,90]$. Across all slices, extraction yields 13,774 georeferenced records and 4,908 war-participant links prior to deduplication.
+\subsection{Knowledge-Graph Extraction and Entity Typing}
+To avoid public Wikidata SPARQL timeouts, extraction is partitioned into nine base slices (top-level wars including \texttt{Q103495} world wars, six chronological battle slices \texttt{Q178561}, sieges \texttt{Q188055}, and \texttt{P710} war participants), followed by batched enrichment queries ($450$ QIDs/batch) over all 13,774 conflict QIDs and 3,673 participant QIDs, plus MediaWiki API lead-paragraph extraction across 11,100 English Wikipedia articles. Four critical normalizations are enforced during ingestion:
+\begin{enumerate}[leftmargin=*,itemsep=1.5pt]
+  \item \textbf{Astronomical-to-Historical BCE Conversion.} Wikidata serializes BCE dates using ISO-8601 astronomical numbering where $0000 = 1$~BCE and $-0479 = 480$~BCE (e.g., Thermopylae). Our parser maps $y_{\text{hist}} = y_{\text{iso}} - 1$ for all $y_{\text{iso}} \le 0$, aligning ancient Wikidata battles exactly with historiographical dates.
+  \item \textbf{Human vs.\ Polity Disambiguation.} Because Wikidata \texttt{P710} (\emph{participant}) mixes sovereign states, rebel factions, military branches, and individual monarchs/generals, our participant classifier tests \texttt{wdt:P31 wd:Q5} (routing 1,518 humans directly into \texttt{persons} and \texttt{conflict\_commanders}) and \texttt{wdt:P31/wdt:P279* wd:Q176799} (mapping military units to their sovereign \texttt{P17} state).
+  \item \textbf{Multi-Claim Mortality Aggregation.} Rather than retaining an arbitrary first SPARQL binding when multiple \texttt{P1120} death statements exist on an item, all distinct positive claims $D_q$ are collected to populate $(m_{\text{low}}, m_{\text{best}}, m_{\text{high}}) = (\min D_q, \operatorname{median} D_q, \max D_q)$.
+  \item \textbf{Honest Coalition Alignment.} Unordered Wikidata participant lists assign \texttt{side\_a}/\texttt{side\_b} directly only for unambiguous two-polity dyads ($|P|=2$); multi-party lists ($|P| \ge 3$) are stored as \texttt{participant} and subsequently resolved via parent-war coalition inheritance (Section~\ref{sec:etl}), eliminating artificial side scrambling.
+\end{enumerate}
 
-\subsection{Academic Conflict Datasets}
-For Correlates of War, our connector ingests the official Inter-State (v4.0), Extra-State (v4.0), and Intra-State (v4.1) CSV tables, normalizing legacy carriage-return delimiters, grouping participant-level rows by \texttt{WarNum}, summing battle-related military deaths (\texttt{BatDeath}), and preserving state codes (\texttt{ccode}), initiator status, and side-level outcomes. For UCDP/PRIO, we ingest the official v24.1 archive, aggregating conflict-year rows by \texttt{conflict\_id}, mapping incompatibility codes to territorial/ideological drivers, and deriving conservative battle-death floors from annual intensity levels ($L_1 \ge 25$/yr; $L_2 \ge 1{,}000$/yr).
+\subsection{Quantitative Peace-Research and Historical Catalogs}
+\textbf{Correlates of War (COW).} Our connector ingests Inter-State (v4.0), Extra-State (v4.0), and Intra-State (v4.1) tables, summing both state (\texttt{BatDeath}, \texttt{SideADeaths}) and non-state/rebel (\texttt{NonStateDeaths}, \texttt{SideBDeaths}) combatant fatalities without missing-value sentinel (\texttt{-9}/\texttt{-8}) short-circuiting—recovering $4.55\times 10^6$ non-state and insurgent deaths across 350 colonial and civil war rows—while extracting both \texttt{SideA} and comma-delimited \texttt{SideB} actors, exact month/day precision, conflict outcomes, and \texttt{TransTo} war-escalation edges.
+
+\textbf{UCDP/PRIO + Battle-Related Deaths (v24.1).} Aggregating all active conflict-years per \texttt{conflict\_id} captures every state and rebel organization participating across multi-decade conflicts rather than only the initial outbreak year. Quantitative mortality bounds are joined directly from the official UCDP Battle-Related Deaths (BRD v24.1) conflict-year series (\texttt{bd\_low}, \texttt{bd\_best}, \texttt{bd\_high})~\citep{ucdpbrd2024}, supplemented strictly by empirical intensity floors ($\ge 25$/yr minor, $\ge 1{,}000$/yr war) for pre-1989 active years.
+
+\textbf{Peter Brecke Conflict Catalog (1400--2000~CE).} A zero-dependency XML/ZIP parser ingests Brecke's 18-variable spreadsheet~\citep{brecke1999violent}, retaining conflicts that contribute quantitative \texttt{TotalFatalities} or \texttt{MilFatalities} ($n=1{,}198$) or carry a recognized historiographical \texttt{Common Name}, while filtering non-combat state \emph{politicide}/\emph{democide} entries that would otherwise double-count wartime civilian tolls. Structured dyadic strings (\texttt{ActorA-ActorB (Location), Year}) are parsed into opposing belligerents and geocoded via a 220-entry historical gazetteer.
 
 \subsection{Time-Synced Historical Political Borders}
-To eliminate anachronistic modern boundaries, our border connector retrieves 29 chronological world GeoJSON snapshots from \texttt{aourednik/historical-basemaps} spanning 2000~BCE through 2010~CE (\texttt{world\_bc2000} through \texttt{world\_2010}), yielding 11,234 validated \texttt{MultiPolygon} polity extents. Each polygon is assigned a deterministic hash-derived muted palette color and a temporal validity interval $[t_{\text{snap}}, t_{\text{next}}-1]$.
+Our border connector processes 29 chronological world GeoJSON snapshots from \texttt{aourednik/historical-basemaps} (2000~BCE--2010~CE), filtering 4,091 unnamed or unclaimed geometry fragments to retain \textbf{7,144 validated named polity extents}, of which 1,696 link directly via foreign key (\texttt{polity\_id}) to canonical conflict polities.
 
 \section{Canonical Spatial-Temporal Data Model}
 \label{sec:datamodel}
 
-The core relational and geospatial database runs on PostgreSQL~16 with PostGIS~3.4, \texttt{pg\_trgm}, and \texttt{btree\_gist}.
+The relational and geospatial store runs on PostgreSQL~16 with PostGIS~3.4, \texttt{pg\_trgm}, and \texttt{btree\_gist}.
 
-\subsection{Formal Representation}
-Each canonical conflict $c \in \mathcal{C}$ is modeled as a tuple:
+\subsection{Formal Representation and Interval Algebra}
+Each canonical conflict $c \in \mathcal{C}$ is represented as:
 \begin{equation}
   c = \langle \mathrm{id}, g, p_{\text{parent}}, I_c, \pi_c, \tau_c, \delta_c, \kappa_c, \mathbf{m}_c, \mathbf{x}_c, \Omega_c, S_c \rangle,
 \end{equation}
-where $g \in \{\text{war}, \text{theater}, \text{campaign}, \text{battle}, \text{siege}, \text{uprising}\}$ denotes granularity; $p_{\text{parent}} \in \mathcal{C} \cup \{\bot\}$ references an enclosing parent conflict; $I_c = [y_{\text{start}}, y_{\text{end}} + 1) \subset \mathbb{Z}$ is a half-open signed astronomical year interval (e.g., 490~BCE is stored as $-490$) stored as a generated \texttt{int4range} column with a GiST index; $\pi_c \in \{\text{exact}, \text{month}, \text{year}, \text{decade}, \text{century}, \text{circa}\}$ captures dating precision; $\tau_c$ and $\delta_c$ denote multi-label conflict typologies and causal drivers; $\kappa_c \in [0,1]$ is an epistemic certainty score; $\mathbf{m}_c = (m_{\text{low}}, m_{\text{best}}, m_{\text{high}})$ summarizes canonical mortality bounds; $\mathbf{x}_c \in \mathbb{R}^2$ is a WGS84 (\texttt{SRID 4326}) point geometry; $\Omega_c$ is an optional \texttt{MultiPolygon} theater footprint; and $S_c \subseteq \mathcal{S}$ records all contributing source codes.
+where $g \in \{\text{war}, \text{theater}, \text{campaign}, \text{battle}, \text{siege}, \text{uprising}\}$; $p_{\text{parent}} \in \mathcal{C} \cup \{\bot\}$ references an enclosing parent conflict; $I_c = [y_{\text{start}}, y_{\text{end}} + 1) \subset \mathbb{Z}$ is a half-open signed historical year interval (e.g., 490~BCE stored as $-490$) indexed via GiST \texttt{int4range}; $\pi_c \in \{\text{exact}, \text{month}, \text{year}, \text{decade}, \text{century}, \text{circa}\}$ encodes dating precision; $\tau_c$ and $\delta_c$ store conflict typologies and drivers; $\kappa_c \in [0,1]$ is an epistemic certainty score; $\mathbf{m}_c = (m_{\text{low}}, m_{\text{best}}, m_{\text{high}})$ satisfies $m_{\text{low}} \le m_{\text{best}} \le m_{\text{high}}$; $\mathbf{x}_c \in \mathbb{R}^2$ is a WGS84 (\texttt{SRID 4326}) point geometry; $\Omega_c$ is an optional \texttt{MultiPolygon} theater footprint; and $S_c \subseteq \mathcal{S}$ records contributing source codes.
 
-\subsection{Temporal Interval Algebra and Hierarchy}
-Active-interval queries for any user-selected window $W = [w_s, w_e]$ evaluate via PostGIS/PostgreSQL range overlap:
-\begin{equation}
-  \mathcal{C}_{\text{active}}(W) = \left\{\, c \in \mathcal{C} \;\middle|\; I_c \cap [w_s, w_e + 1) \neq \emptyset \,\right\},
-\end{equation}
-implemented natively via the GiST-indexed \texttt{\&\&} operator.
+Active-interval queries over any window $W = [w_s, w_e]$ evaluate via GiST-indexed range overlap $I_c \cap [w_s, w_e + 1) \neq \emptyset$ (\texttt{\&\&}). Aggregate corpus mortality over any filtered subset $F \subseteq \mathcal{C}$ sums strictly over root-level conflicts ($p_{\text{parent}}(c) = \bot$) to prevent double-counting linked battles, while enforcing $m_{\text{best}}(p) \ge \max_{c:\, p_{\text{parent}}(c)=p} m_{\text{best}}(c)$ across all parent--child links.
 
-To avoid mortality double-counting when a user inspects an era containing both parent wars (e.g., World War~II) and linked battles (e.g., Stalingrad, Normandy), aggregate mortality statistics over any filtered subset $F \subseteq \mathcal{C}$ restrict summation to root-level records:
-\begin{equation}
-  M_{\text{tier}}(F) = \sum_{\substack{c \in F \\ p_{\text{parent}}(c) = \bot}} m_{\text{tier}}(c), \quad \text{tier} \in \{\text{low}, \text{best}, \text{high}\}.
-\end{equation}
+\subsection{Polity Regime Lineages, Claims, and Causal Graph}
+Historical actors in \texttt{polities} ($n=3{,}876$) preserve distinct regime eras (e.g., \emph{Kingdom of France} $\to$ \emph{French First Republic} $\to$ \emph{First French Empire} $\to$ \emph{Second French Empire} $\to$ \emph{French Third Republic} $\to$ \emph{France}) connected via 68 \texttt{parent\_polity\_id} succession edges, while unifying pure naming variants (e.g., stripping UCDP's \texttt{Government of \dots} wrapper and resolving generic country names against conflict start years). Belligerent links (\texttt{conflict\_belligerents}, $n=17{,}962$) support \texttt{side} $\in \{\texttt{side\_a}, \texttt{side\_b}, \texttt{side\_c}, \texttt{mediator}, \texttt{participant}\}$, roles, temporal join/exit bounds (capturing wartime side switches such as Italy in 1943 and Bulgaria/Romania in 1944), and outcomes. Quantitative claims are preserved side-by-side in \texttt{estimates\_and\_claims} ($n=2{,}459$), and inter-conflict causality is stored in \texttt{conflict\_relations} ($n=71$ directed edges across curated lineages, Wikidata \texttt{P1542}/\texttt{P1478}, and COW \texttt{TransTo} escalations).
 
-\subsection{Provenance-Preserving Claims and Causal Graph}
-Rather than overwriting disputed numbers during multi-source ingestion, all quantitative claims are stored in \texttt{estimates\_and\_claims} keyed by $(\mathrm{conflict\_id}, \mathrm{source\_id}, \mathrm{metric})$ with independent $(v_{\text{low}}, v_{\text{best}}, v_{\text{high}})$ columns and citation notes. Historical polities (\texttt{polities}) are modeled independently of modern countries and linked via \texttt{conflict\_belligerents} with side, role (\texttt{initiator}, \texttt{defender}, \texttt{ally}, \texttt{proxy\_backer}), temporal join/exit years, and side-specific outcomes. Inter-conflict causality is encoded as a directed labeled multigraph $G = (\mathcal{C}, E)$ in \texttt{conflict\_relations} with edge labels in $\{\text{triggered}, \text{preceded\_by}, \text{part\_of}, \text{concurrent\_theater}, \text{proxy\_of}, \text{truce\_broken\_by}\}$, queried up to arbitrary hop depth $k$ using PostgreSQL recursive Common Table Expressions (CTEs).
-
-\section{ETL and Multi-Source Entity Resolution Methodology}
+\section{ETL, Hierarchy, and Geospatial Repair Methodology}
 \label{sec:etl}
 
-Integrating overlapping records across academic and encyclopedic sources requires deterministic entity resolution~\citep{getoor2012entity}. Our pipeline processes raw records in strict authority-priority order:
-\[
-  \texttt{curated} \succ \texttt{cow} \succ \texttt{ucdp} \succ \texttt{brecke} \succ \texttt{wikidata},
-\]
-ensuring that curated theater geometries, causal graphs, and standardized academic identifiers anchor subsequent merges. For each incoming record $r$ with normalized lowercase title $\tilde{t}(r)$ and start year $y_s(r)$, candidate matching against existing canonical records $c \in \mathcal{C}$ proceeds through four cascaded stages:
-
-\begin{enumerate}[leftmargin=*,itemsep=2pt]
-  \item \textbf{Human-in-the-Loop Alias Override.} Lookup $\tilde{t}(r)$ in a version-controlled \texttt{overrides.yaml} canonical alias table (e.g., mapping ``The Great War'' and ``World War~1'' to \texttt{first-world-war}).
-  \item \textbf{Exact External Identifier Linkage.} Match exact Wikidata QID ($q(r) = q(c)$).
-  \item \textbf{Exact Normalized Title + Temporal Overlap.} Match $\tilde{t}(r) = \tilde{t}(c)$ subject to $|y_s(r) - y_s(c)| \le 5$ years, distinguishing homonymous wars separated by centuries.
-  \item \textbf{Decade-Blocked Lexical Fuzzy Matching.} For top-level wars, retrieve candidates within adjacent decade blocks $\lfloor y_s(r)/10 \rfloor \cdot 10 + \{-10, 0, +10\}$, require $|y_s(r) - y_s(c)| \le 4$ years and non-empty stopword-filtered token intersection $T(r) \cap T(c) \neq \emptyset$, and accept the highest Gestalt pattern-matching similarity $\sigma(\tilde{t}(r), \tilde{t}(c)) \ge 0.86$.
+Raw records are processed in authority order $\texttt{curated} \succ \texttt{cow} \succ \texttt{ucdp} \succ \texttt{brecke} \succ \texttt{wikidata}$ through four deterministic entity-resolution stages~\citep{getoor2012entity}:
+\begin{enumerate}[leftmargin=*,itemsep=1.5pt]
+  \item \textbf{Exact External Identifier Linkage:} Exact Wikidata QID match ($q(r) = q(c)$).
+  \item \textbf{Normalized Alias Override:} Punctuation-normalized title and core-war title lookup in \texttt{overrides.yaml} subject to temporal compatibility.
+  \item \textbf{Core Title + Ordinal \& Temporal Guard:} Exact normalized or suffix-stripped war title match within $\pm 3$~years (or sub-phase containment), strictly forbidding merges when $q(r) \neq \bot \land q(c) \neq \bot \land q(r) \neq q(c)$ (preserving 320 recurring battles at identical cities, such as the three Battles of Nola in 216--214~BCE) or when ordinal tokens (\emph{First} vs.\ \emph{Second}) conflict.
+  \item \textbf{Actor-Verified Decade Fuzzy Matching:} For wars/uprisings within adjacent decade blocks, combines Gestalt string similarity ($\sigma \ge 0.85$) on full and suffix-stripped titles with shared normalized belligerent polity tokens.
 \end{enumerate}
 
-When a match is confirmed, merging is strictly \emph{additive and non-destructive}: alternate titles, external IDs, typologies, belligerents, commanders, and all distinct $(\text{source}, \text{metric})$ estimates are unioned while preferring higher certainty scores and curated geometries. Every resolution decision—new canonical creation or cross-source merge—is recorded in \texttt{entity\_resolution\_log} with its match method and similarity score for full scholarly auditability.
+Post-load reconciliation executes three automated passes over PostGIS: (i)~\textbf{Transitive Hierarchy \& Coalition Inheritance}, traversing multi-hop Wikidata \texttt{P361} graphs and war-name descriptions within strict $\pm 2$-year containment bounds (pruning 471 temporally incompatible raw links, linking 7,697 child engagements, and propagating 731 two-sided \texttt{side\_a}/\texttt{side\_b} alignments from parent wars down to child battles while normalizing incomplete single-sided entries to \texttt{participant}); (ii)~\textbf{Geospatial Coordinate Repair}, re-geocoding 1,669 COW/UCDP/Brecke conflicts from coarse macro-region centroids to country/theater coordinates with deterministic spiral de-stacking and snapping 52 misplaced parent wars ($>1{,}100$~km from their battles) to the spatial median of their child engagements; and (iii)~\textbf{Narrative Synthesis}, pairing 11,100 Wikipedia extracts with 4,513 structured historiographical summaries and 3,876 polity biographies.
 
-Geometry ingestion enforces PostGIS topological validity via \texttt{ST\_Multi(ST\_CollectionExtract(ST\_MakeValid(g), 3))}, preventing malformed self-intersections or mixed \texttt{GeometryCollection} artifacts from corrupting spatial indexes or MVT tile generation.
-
-\section{System Architecture and Visualization Methodology}
+\section{System Architecture and ``Archival Cartography'' Workbench}
 \label{sec:architecture}
 
-Figure~\ref{fig:arch} illustrates the end-to-end WarAtlas architecture decoupling offline ETL, spatial-temporal serving, and GPU-accelerated browser rendering.
+Figure~\ref{fig:arch} depicts the serving and visualization stack.
 
 \begin{figure*}[t]
 \centering
 \begin{tikzpicture}[
-  node distance=0.6cm and 0.9cm,
-  box/.style={rectangle, rounded corners=3pt, draw=accent, fill=slatebg, thick, text width=3.1cm, align=center, font=\scriptsize, minimum height=1.05cm, inner sep=4pt},
-  db/.style={cylinder, shape border rotate=90, aspect=0.25, draw=accent, fill=blue!8, thick, text width=2.7cm, align=center, font=\scriptsize, minimum height=1.25cm},
+  node distance=0.55cm and 0.85cm,
+  box/.style={rectangle, rounded corners=3pt, draw=accent, fill=slatebg, thick, text width=3.1cm, align=center, font=\scriptsize, minimum height=1.1cm, inner sep=4pt},
+  db/.style={cylinder, shape border rotate=90, aspect=0.25, draw=accent, fill=orange!10, thick, text width=2.7cm, align=center, font=\scriptsize, minimum height=1.25cm},
   arr/.style={-{Stealth[length=2.2mm]}, thick, draw=accent}
 ]
-  \node[box] (src) {\textbf{Multi-Source Feeds}\\Wikidata SPARQL, COW,\\UCDP/PRIO, Backbone,\\Historical Basemaps};
-  \node[box, right=of src] (etl) {\textbf{Python ETL Pipeline}\\Polars, Shapely, Pydantic,\\4-Stage Entity Resolution,\\Audit Logging};
+  \node[box] (src) {\textbf{6 Upstream Sources}\\Wikidata/Wikipedia, Brecke,\\COW, UCDP+BRD, Backbone,\\Historical Basemaps};
+  \node[box, right=of src] (etl) {\textbf{Python ETL \& Repair}\\Entity Resolution, Polity\\Lineage, P361 Hierarchy,\\Gazetteer \& Median Snap};
   \node[db, right=of etl] (pg) {\textbf{PostgreSQL 16}\\+ \textbf{PostGIS 3.4}\\GiST \texttt{int4range} \&\\Spatial Indexes, MVT};
-  \node[box, above right=0.15cm and 0.9cm of pg] (api) {\textbf{FastAPI Backend}\\\texttt{asyncpg}, Facets, Dossiers,\\Causal CTEs, PyArrow\\Parquet/GeoJSON Export};
-  \node[box, below right=0.15cm and 0.9cm of pg] (martin) {\textbf{Martin Tile Server}\\Rust PostGIS \texttt{ST\_AsMVT}\\Time-Synced Borders\\\& Conflict Tiles};
-  \node[box, right=0.9cm of pg, xshift=4.0cm, text width=3.4cm, minimum height=2.25cm] (ui) {\textbf{WebGL Workbench}\\React 19 + TypeScript\\MapLibre GL JS + deck.gl\\Era-Weighted Timeline\\ECharts Analytics\\Cytoscape Causal DAG};
+  \node[box, above right=0.15cm and 0.85cm of pg] (api) {\textbf{FastAPI Backend}\\\texttt{asyncpg}, Era-Edge Bins,\\Dossiers, Recursive CTEs,\\Parquet/GeoJSON Export};
+  \node[box, below right=0.15cm and 0.85cm of pg] (martin) {\textbf{Martin Tile Server}\\Rust PostGIS \texttt{ST\_AsMVT}\\Time-Synced Borders\\\& Conflict Vector Tiles};
+  \node[box, right=0.85cm of pg, xshift=3.95cm, text width=3.45cm, minimum height=2.35cm] (ui) {\textbf{Archival Workbench}\\React 19 + Tailwind v4\\Parchment / Night Ink\\MapLibre GL + deck.gl\\Era-Aligned SVG Timeline\\Dumbbell \& Cytoscape DAG};
 
   \draw[arr] (src) -- (etl);
   \draw[arr] (etl) -- (pg);
   \draw[arr] (pg) |- (api);
   \draw[arr] (pg) |- (martin);
-  \draw[arr] (api) -| ([xshift=-0.5cm]ui.west) -- (ui.west);
-  \draw[arr] (martin) -| ([xshift=-0.5cm]ui.west) -- (ui.west);
+  \draw[arr] (api) -| ([xshift=-0.48cm]ui.west) -- (ui.west);
+  \draw[arr] (martin) -| ([xshift=-0.48cm]ui.west) -- (ui.west);
 \end{tikzpicture}
-\caption{WarAtlas end-to-end architecture separating reproducible multi-source ETL, PostGIS spatial-temporal indexing, Martin dynamic MVT vector tile serving, FastAPI analytical queries, and the GPU-accelerated React/MapLibre/deck.gl workbench.}
+\caption{WarAtlas end-to-end architecture decoupling six-source ETL and geospatial repair, PostGIS spatial-temporal indexing, Martin dynamic MVT vector tiles, FastAPI analytical endpoints, and the dual-theme WebGL research workbench.}
 \label{fig:arch}
 \end{figure*}
 
 \subsection{Zoom-Adaptive Dynamic Vector Tiling}
-Serving 11,234 detailed world political polygons directly as browser GeoJSON degrades memory and frame rates. Instead, a PostGIS stored function \texttt{mvt\_historical\_borders(z, x, y, query\_params)} published through the Martin tile server dynamically resolves the nearest snapshot year $t^* = \max\{t \in T_{\text{snap}} \mid t \le y_{\text{target}}\}$, clips geometries to Web Mercator tile bounds (\texttt{ST\_TileEnvelope}), and applies zoom-adaptive topology-preserving Douglas--Peucker simplification~\citep{douglas1973algorithms}:
-\begin{equation}
-  \varepsilon(z) =
-  \begin{cases}
-    0.35^\circ & z \le 2, \\
-    0.12^\circ & 3 \le z \le 4, \\
-    0.04^\circ & 5 \le z \le 6, \\
-    0.01^\circ & 7 \le z \le 8, \\
-    0.002^\circ & z > 8.
-  \end{cases}
-\end{equation}
-Martin streams resulting binary Mapbox Vector Tiles (\texttt{application/x-protobuf}) directly to MapLibre GL~JS with an in-memory 256~MB tile cache, enabling smooth border transitions as researchers scrub across millennia.
+The PostGIS function \texttt{mvt\_historical\_borders(z, x, y, query\_params)} published via Martin resolves $t^* = \max\{t \in T_{\text{snap}} \mid t \le y_{\text{target}}\}$, clips geometries to Web Mercator tile bounds (\texttt{ST\_TileEnvelope}), and applies zoom-adaptive topology-preserving Douglas--Peucker simplification~\citep{douglas1973algorithms} ($\varepsilon(z) \in \{0.35^\circ, 0.12^\circ, 0.04^\circ, 0.01^\circ, 0.002^\circ\}$ for $z \le 2, 4, 6, 8, >8$), streaming binary protobuf tiles with a 256~MB cache.
 
-\subsection{Piecewise Era-Weighted Temporal Projection}
-A classic usability defect in multi-millennial timelines is severe visual compression of modern history: on a linear $[-3000, 2026]$ axis, the entire post-1914 modern era (which accounts for $28.1\%$ of all recorded conflicts) occupies only $2.2\%$ of horizontal screen space. WarAtlas provides a toggleable \textbf{piecewise era-weighted projection} $f_{\text{era}} : [-3000, 2026] \to [0, 1]$ anchored linearly across six historiographical intervals:
-\begin{align*}
-  (-3000, 0.00),\; (-1200, 0.12),\; (500, 0.28),\; (1500, 0.48), \\
-  (1789, 0.65),\; (1914, 0.82),\; (2026, 1.00),
-\end{align*}
-paired with a standard linear scale and interactive domain zoom. An embedded ECharts canvas histogram displays either conflict volume or log-scaled mortality across 110 dynamic bins behind the dual-handle brush scrubber.
+\subsection{Era-Aligned SVG Histogram and Semantic Cartography}
+To prevent visual compression of modern history (where post-1914 conflicts constitute $26.7\%$ of the corpus in $2.2\%$ of linear span), WarAtlas implements a piecewise era-weighted projection $f_{\text{era}} : [-3000, 2026] \to [0, 1]$ anchored across six historiographical boundaries. Crucially, the frontend passes explicit fraction-uniform bin boundaries (\texttt{edges=}) to \texttt{GET /api/v1/conflicts/histogram}, which evaluates \texttt{unnest(starts, ends)} in PostgreSQL so every SVG histogram bar, clickable era band, and keyboard-accessible brush handle aligns $1:1$ without linear-to-nonlinear skew.
 
-\subsection{WebGL Rendering and Research Exploration}
-Conflict markers, log-scaled fatality heatmaps, theater polygons, custom user-drawn spatial filter polygons, and chronological battle-sequence arcs are rendered via GPU-accelerated \texttt{deck.gl} layers composited over MapLibre GL~JS (supporting Mercator and 3D Globe projections across Cartographic Dark, Physical Relief, and Archival Voyager basemaps). All filter parameters—including custom GeoJSON polygons evaluated via PostGIS \texttt{ST\_Intersects}—are synchronized to URL query parameters for shareable research views and exported directly via \texttt{/api/v1/exports} in CSV, GeoJSON, JSON, or Snappy-compressed Apache Parquet bundled with BibTeX citations.
+The UI is structured as a true resizing multi-column workbench (\texttt{ResizeObserver}-synced MapLibre/deck.gl stage, faceted proportional-bar filter drawer, virtualized 20k-row conflict index, command palette \texttt{cmdk}, side-by-side comparison matrix, and expandable two-column dossier) governed by semantic CSS tokens with zero \texttt{!important} overrides. Computed contrast ratios achieve \textbf{13.75:1} (\emph{Parchment} light) and \textbf{14.32:1} (\emph{Night Ink} dark) for primary text (WCAG~AAA). Inside each dossier, a logarithmic source-disagreement dumbbell plot renders independent $(\text{low}, \text{best}, \text{high})$ dataset claims side-by-side above full citations.
 
 \section{Empirical Corpus Evaluation and Benchmarks}
 \label{sec:evaluation}
 
-We evaluate the instantiated WarAtlas database and live serving stack on a single Linux workstation (PostgreSQL~16.4 / PostGIS~3.4.3, Martin~0.15.0, FastAPI/Uvicorn, Python~3.12).
+We evaluate the instantiated PostGIS database and live serving stack on a Linux workstation (PostgreSQL~16.4 / PostGIS~3.4.3, Martin~0.15.0, FastAPI/Uvicorn, Python~3.12).
 
-\subsection{Corpus Composition and Temporal Certainty}
-The complete ingestion reconciled 14,730 raw source records into \textbf{14,288 canonical georeferenced conflicts} spanning 2600~BCE to 2026~CE, alongside 2,363 polities, 5,466 belligerent links, 109 commanders, 954 provenance-tracked estimates, 48 multi-polygon war theaters, 26 curated causal edges, and 11,234 historical border polygons across 29 snapshots. Notably, 6,391 records ($44.7\%$) were automatically linked to enclosing parent conflicts via \texttt{parent\_conflict\_id}.
+\subsection{Corpus Composition and Epistemic Certainty}
+The complete pipeline reconciled 16,178 raw source records into \textbf{15,448 canonical georeferenced conflicts} spanning 2601~BCE to 2026~CE, alongside 3,876 historical polities (68 regime-succession lineages), 17,962 belligerent participations, 1,518 commanders (1,791 command links), 2,459 provenance-tracked estimates across 1,795 conflicts, 48 multi-polygon war theaters, 71 causal graph edges, 11,353 modern-country linkages ($73.5\%$), and 7,144 named historical border polygons. Exactly 7,697 engagements ($49.8\%$) link to enclosing parent conflicts, with \textbf{zero} one-sided versus anomalies and \textbf{zero} child-exceeding-parent mortality violations.
 
-Table~\ref{tab:eras} details coverage across six historical eras. Consistent with archival survivorship and modern statistical infrastructure, mean epistemic certainty increases monotonically from $0.505$ in the Bronze Age ($n=11$) and $0.643$ in Classical Antiquity ($n=890$) to $0.928$ in the Modern \& Contemporary era ($n=4{,}014$). Table~\ref{tab:gran} summarizes granularity breakdown: individual battles ($52.83\%$), top-level wars ($18.75\%$), and sieges ($17.64\%$) comprise $89.2\%$ of the corpus.
+Table~\ref{tab:eras} details coverage across six historical eras: mean epistemic certainty rises monotonically from $0.510$ in the Bronze Age ($n=10$) and $0.643$ in Classical Antiquity ($n=906$) to $0.926$ in the Modern \& Contemporary era ($n=4{,}127$). Table~\ref{tab:gran} reports hierarchical granularity: battles ($49.72\%$), top-level wars ($23.03\%$), and sieges ($17.27\%$) represent $90.0\%$ of the corpus, with war coverage boosted substantially in the Early Modern ($n=735$) and Long 19th Century ($n=966$) eras by Brecke and COW integration.
 
 \begin{table}[t]
 \centering
@@ -223,14 +200,14 @@ Table~\ref{tab:eras} details coverage across six historical eras. Consistent wit
 \toprule
 \textbf{Historical Era} & \textbf{Total} & \textbf{Wars} & \textbf{Battles/Sieges} & \textbf{Mean $\kappa$} \\
 \midrule
-Bronze Age ($<-1200$) & 11 & 5 & 6 & 0.505 \\
-Classical ($-1200$--$499$) & 890 & 174 & 609 & 0.643 \\
-Post-Classical ($500$--$1499$) & 2,548 & 300 & 1,998 & 0.778 \\
-Early Modern ($1500$--$1788$) & 2,928 & 342 & 2,344 & 0.914 \\
-Long 19th C. ($1789$--$1913$) & 3,897 & 653 & 2,931 & 0.919 \\
-Modern ($1914$--$2026$) & 4,014 & 1,205 & 2,181 & 0.928 \\
+Bronze Age ($<-1200$) & 10 & 4 & 6 & 0.510 \\
+Classical ($-1200$--$499$) & 906 & 177 & 620 & 0.643 \\
+Post-Classical ($500$--$1499$) & 2,704 & 404 & 2,048 & 0.778 \\
+Early Modern ($1500$--$1788$) & 3,418 & 735 & 2,425 & 0.901 \\
+Long 19th C. ($1789$--$1913$) & 4,283 & 966 & 3,016 & 0.915 \\
+Modern ($1914$--$2026$) & 4,127 & 1,271 & 2,234 & 0.926 \\
 \midrule
-\textbf{All Eras} & \textbf{14,288} & \textbf{2,679} & \textbf{10,069} & \textbf{0.875} \\
+\textbf{All Eras} & \textbf{15,448} & \textbf{3,557} & \textbf{10,349} & \textbf{0.875} \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -244,18 +221,18 @@ Modern ($1914$--$2026$) & 4,014 & 1,205 & 2,181 & 0.928 \\
 \toprule
 \textbf{Granularity} & \textbf{Count} & \textbf{Share (\%)} & \textbf{Earliest} & \textbf{Latest} \\
 \midrule
-Battle & 7,549 & 52.83 & $-1500$ & 2026 \\
-War & 2,679 & 18.75 & $-2600$ & 2026 \\
-Siege & 2,520 & 17.64 & $-1270$ & 2025 \\
-Campaign & 862 & 6.03 & $-700$ & 2026 \\
-Uprising & 639 & 4.47 & $-1039$ & 2023 \\
-Theater & 39 & 0.27 & $-311$ & 2020 \\
+Battle & 7,681 & 49.72 & $-1501$ & 2026 \\
+War & 3,557 & 23.03 & $-2601$ & 2026 \\
+Siege & 2,668 & 17.27 & $-1271$ & 2025 \\
+Campaign & 869 & 5.63 & $-701$ & 2026 \\
+Uprising & 634 & 4.10 & $-1040$ & 2023 \\
+Theater & 39 & 0.25 & $-312$ & 2020 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \subsection{Entity Resolution Audit}
-Across 14,730 raw records, the four-stage resolution engine executed \textbf{442 deduplicating merges} (Table~\ref{tab:res}): 327 via exact normalized title and temporal overlap ($\sigma=1.000$), 71 via decade-blocked fuzzy lexical matching ($\bar{\sigma}=0.894$), 29 via curated alias overrides, and 15 via exact Wikidata QID linkage. Eighty-six canonical conflicts synthesize records from two or more distinct upstream datasets, preserving independent estimates side-by-side.
+Across 16,178 raw records, the resolution engine executed \textbf{730 cross-source deduplicating merges} (Table~\ref{tab:res}): 329 via exact normalized/core title and temporal overlap, 296 via actor-verified fuzzy matching ($\bar{\sigma}=0.885$), 57 via curated alias overrides, and 48 via exact Wikidata QID linkage, while preventing 320 false self-merges among distinct Wikidata battles. In total, \textbf{425 canonical conflicts} synthesize two to five independent datasets (e.g., the Vietnam War reconciles \texttt{curated}, \texttt{cow}, \texttt{ucdp}, \texttt{brecke}, and \texttt{wikidata} claims in a single dossier).
 
 \begin{table}[t]
 \centering
@@ -266,19 +243,19 @@ Across 14,730 raw records, the four-stage resolution engine executed \textbf{442
 \toprule
 \textbf{Resolution Method} & \textbf{Records} & \textbf{Mean Score} \\
 \midrule
-New Canonical Entity & 14,288 & 1.000 \\
-Exact Title + Temporal Window ($\le 5$ yr) & 327 & 1.000 \\
-Fuzzy Title + Temporal Window ($\sigma \ge 0.86$) & 71 & 0.894 \\
-Curated Alias Override (\texttt{overrides.yaml}) & 29 & 1.000 \\
-Exact Wikidata QID Match & 15 & 1.000 \\
+New Canonical Entity & 15,448 & 1.000 \\
+Exact / Core Title + Temporal Window & 329 & 1.000 \\
+Actor-Verified Fuzzy Match ($\sigma \ge 0.85$) & 296 & 0.885 \\
+Curated Alias Override (\texttt{overrides.yaml}) & 57 & 1.000 \\
+Exact Wikidata QID Match & 48 & 1.000 \\
 \midrule
-\textbf{Total Logged Source Records} & \textbf{14,730} & --- \\
+\textbf{Total Logged Source Records} & \textbf{16,178} & --- \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \subsection{Quantifying Regional Reporting Bias}
-Table~\ref{tab:regions} reveals a striking empirical divergence between encyclopedic battle coverage and academic war coverage. Across all georeferenced records—heavily shaped by English-language Wikidata battle articles—Europe accounts for $55.42\%$ ($7{,}918$) of entries, whereas Sub-Saharan Africa represents only $4.37\%$ ($625$) and South Asia $3.75\%$ ($536$). However, when filtering strictly to top-level \textbf{wars} ($n=2{,}679$), where Correlates of War and UCDP/PRIO provide systematic global coverage, Europe's share drops sharply from $55.42\%$ to $35.31\%$ ($946$), while Sub-Saharan Africa triples to $12.99\%$ ($348$) and Middle East \& North Africa rises from $9.94\%$ to $14.26\%$ ($382$). Exposing source-dataset filters directly in the workbench allows researchers to audit and control for this exact reporting skew rather than treating raw density maps as unbiased ground truth.
+Table~\ref{tab:regions} demonstrates a pronounced divergence between encyclopedic battle coverage and systematic war catalogs. Across all 15,448 records, Europe accounts for $52.16\%$ ($8{,}057$) due to dense English-language battle/siege articles, whereas Sub-Saharan Africa represents $3.97\%$ ($613$) and Southeast Asia \& Oceania $3.86\%$ ($596$). Restricting to top-level \textbf{wars} ($n=3{,}557$), where Brecke, COW, and UCDP provide global coding, Europe's share falls by $12.5$~percentage points to $39.64\%$, while Sub-Saharan Africa more than doubles to $9.39\%$ ($334$), Southeast Asia \& Oceania rises to $6.47\%$ ($230$), and South Asia rises to $6.18\%$ ($220$). Source-level facet filters allow researchers to isolate or compare these distributions directly.
 
 \begin{table}[t]
 \centering
@@ -289,21 +266,21 @@ Table~\ref{tab:regions} reveals a striking empirical divergence between encyclop
 \toprule
 \textbf{Macro-Region} & \textbf{All ($n$)} & \textbf{All (\%)} & \textbf{Wars ($n$)} & \textbf{Wars (\%)} \\
 \midrule
-Europe & 7,918 & 55.42 & 946 & 35.31 \\
-Americas & 2,041 & 14.28 & 385 & 14.37 \\
-Middle East \& N.\ Africa & 1,420 & 9.94 & 382 & 14.26 \\
-East Asia & 1,143 & 8.00 & 283 & 10.56 \\
-Sub-Saharan Africa & 625 & 4.37 & 348 & 12.99 \\
-South Asia & 536 & 3.75 & 178 & 6.64 \\
-SE Asia \& Oceania & 458 & 3.21 & 114 & 4.26 \\
-Central Asia & 128 & 0.90 & 33 & 1.23 \\
-Global (Multi-Continental) & 19 & 0.13 & 10 & 0.37 \\
+Europe & 8,057 & 52.16 & 1,410 & 39.64 \\
+Middle East \& N.\ Africa & 2,187 & 14.16 & 595 & 16.73 \\
+Americas & 2,118 & 13.71 & 442 & 12.43 \\
+East Asia & 1,148 & 7.43 & 275 & 7.73 \\
+Sub-Saharan Africa & 613 & 3.97 & 334 & 9.39 \\
+SE Asia \& Oceania & 596 & 3.86 & 230 & 6.47 \\
+South Asia & 589 & 3.81 & 220 & 6.18 \\
+Central Asia & 129 & 0.84 & 42 & 1.18 \\
+Global (Multi-Continental) & 11 & 0.07 & 9 & 0.25 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \subsection{System Performance Benchmarks}
-Table~\ref{tab:bench} reports median HTTP response latencies over five consecutive trials against the live 14,288-conflict PostGIS database and Martin MVT server. Interactive dossier lookups ($6.7$~ms), depth-2 recursive causal graph traversals ($11.0$~ms), 110-bin temporal histograms ($13.3$~ms), and Snappy-compressed Parquet exports ($15.6$~ms) execute well below perceptual latency thresholds. Warm-cache MVT historical border tiles serve in $0.3$--$0.5$~ms (cold PostGIS generation: $49$--$54$~ms), while arbitrary Western Europe spatial polygon intersections complete in $95.2$~ms.
+Table~\ref{tab:bench} reports 5-run median HTTP latencies against the live 15,448-conflict PostGIS database and Martin MVT server. Warm-cache MVT historical border tiles serve in $0.7$--$0.8$~ms, recursive depth-2 causal traversals in $12.9$~ms, World War~II full dossiers (699 sub-engagements, belligerents, commanders, and multi-source estimates) in $19.5$~ms, 110-bin histograms in $20.7$~ms, and 1,000-row Parquet exports in $27.0$~ms.
 
 \begin{table}[t]
 \centering
@@ -314,37 +291,36 @@ Table~\ref{tab:bench} reports median HTTP response latencies over five consecuti
 \toprule
 \textbf{Endpoint / Operation} & \textbf{Median (ms)} & \textbf{Payload (KB)} \\
 \midrule
-Martin MVT Borders (500~BCE, $z=2$) & 0.3 & 6.8 \\
-Martin MVT Borders (1914~CE, $z=2$) & 0.5 & 9.0 \\
-Conflict Dossier (World War~II) & 6.7 & 82.5 \\
-Recursive Causal Graph (WWI, $k=2$) & 11.0 & 27.7 \\
-110-Bin Temporal Histogram & 13.3 & 12.0 \\
-Parquet Export (1,000 records) & 15.6 & 127.4 \\
-Analytics Summary (Full Corpus) & 68.2 & 13.6 \\
-Spatial Polygon \texttt{ST\_Intersects} & 95.2 & 1,978.1 \\
-9-Dimension Faceted Aggregations & 134.7 & 8.1 \\
-Full-History Map Payload (14.3k rows) & 370.8 & 9,047.0 \\
+Martin MVT Borders (500~BCE, $z=2$) & 0.7 & 5.5 \\
+Martin MVT Borders (1914~CE, $z=2$) & 0.8 & 8.1 \\
+Recursive Causal Graph (WWI, $k=2$) & 12.9 & 27.6 \\
+Conflict Dossier (World War~II, 699 kids) & 19.5 & 237.9 \\
+Era-Edge Temporal Histogram (110 bins) & 20.7 & 12.0 \\
+Parquet Export (1,000 records) & 27.0 & 132.3 \\
+Analytics Summary (Full Corpus) & 77.3 & 13.7 \\
+9-Dimension Faceted Aggregations & 126.8 & 8.4 \\
+Spatial Polygon \texttt{ST\_Intersects} & 158.2 & 3,599.6 \\
+Full-History Map Payload (15.4k rows) & 445.3 & 10,047.3 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\section{Limitations, Biases, and Methodological Caveats}
+\section{Limitations and Methodological Caveats}
 \label{sec:limitations}
 
-Rigorous historical research demands explicit accounting of data limitations:
 \begin{itemize}[leftmargin=*,itemsep=2pt]
-  \item \textbf{Survivorship and Linguistic Bias.} Pre-1500 conflicts in Wikidata disproportionately reflect literate Mediterranean, European, and East Asian chronicles; oral-tradition, indigenous, and non-state conflicts across Africa, Oceania, and the pre-Columbian Americas remain substantially under-recorded.
-  \item \textbf{Point-Coordinate Reduction.} Representing multi-front wars by a single centroid coordinate simplifies complex theaters. Although WarAtlas introduces explicit \texttt{MultiPolygon} theater footprints ($n=48$ landmark wars), expanding polygon coverage across all 2,679 wars remains ongoing work.
-  \item \textbf{Mortality Definition Heterogeneity.} COW counts military battle deaths only, UCDP counts battle-related deaths of combatants and crossfire civilians, whereas historiographical syntheses for pre-modern and total wars frequently include war-induced famine and epidemic mortality. WarAtlas mitigates conflation by separating \texttt{military\_deaths}, \texttt{civilian\_deaths}, and \texttt{total\_deaths} metrics per source in \texttt{estimates\_and\_claims}.
-  \item \textbf{Discrete Border Snapshots.} Twenty-nine historical border snapshots capture macro-era political shifts from 2000~BCE to 2010~CE, but abrupt inter-snapshot territorial changes (e.g., 1939--1945) require higher temporal resolution such as CShapes~2.0~\citep{schvitz2022mapping} or OpenHistoricalMap vector tiles.
+  \item \textbf{Survivorship and Linguistic Bias.} Pre-1400 conflicts rely primarily on Wikidata/Wikipedia and classical chronicles, under-representing oral-tradition and non-state warfare in pre-colonial Africa, Oceania, and the Americas.
+  \item \textbf{Battle-Level Mortality Sparsity.} While quantitative war catalogs raise war-level fatality coverage substantially ($n=1{,}795$ conflicts with documented fatalities; 2,459 claims), over $95\%$ of individual medieval and modern skirmishes/battles on Wikidata lack structured \texttt{P1120} death counts.
+  \item \textbf{Accounting Scope Heterogeneity.} COW measures combatant battle deaths, UCDP BRD measures battle-related combatant and crossfire civilian deaths, and Brecke/Clodfelter total-fatality series often incorporate war-induced famine and epidemic mortality. Separating \texttt{military\_deaths}, \texttt{civilian\_deaths}, and \texttt{total\_deaths} per source in \texttt{estimates\_and\_claims} prevents silent conflation.
+  \item \textbf{Discrete Border Snapshots.} Twenty-nine snapshots capture macro-era territorial shifts (2000~BCE--2010~CE), whereas rapid inter-snapshot frontline changes (e.g., 1939--1945) motivate integrating annual/daily polygons from CShapes~2.0~\citep{schvitz2022mapping}.
 \end{itemize}
 
 \section{Future Work and Conclusion}
 \label{sec:conclusion}
 
-Planned extensions include automated ingestion of the Brecke Conflict Catalog~\citep{brecke1999violent} (1400--2000~CE), Pleiades and World Historical Gazetteer ancient place-name disambiguation, CShapes~2.0 daily post-1886 state polygons, multilingual Wikipedia/Wikidata label extraction to reduce English-language Eurocentrism, and a web-based scholarly curation interface for peer-reviewed entity-merge verification.
+Planned extensions include event-level sub-national linkage with UCDP GED~\citep{sundberg2013introducing} and ACLED, Pleiades and World Historical Gazetteer ancient place-name disambiguation, CShapes~2.0 daily post-1886 state polygons, multilingual Wikidata label extraction to reduce English-language Eurocentrism, and an authenticated scholarly review workflow for community-curated causal edges and theater polygons.
 
-In summary, WarAtlas demonstrates that multi-millennial conflict visualization need not trade scholarly rigor for interactive performance. By combining PostGIS spatial-temporal range indexing, provenance-preserving multi-source entity resolution, dynamic historical border vector tiles, and reproducible analytical exports, WarAtlas provides an extensible open foundation for quantitative historical conflict research.
+In summary, WarAtlas demonstrates that five-millennia historical conflict exploration can unite cartographic craft, epistemic honesty, and sub-second spatial-temporal performance. By pairing PostGIS interval/geometry indexing and Martin MVT tiling with six-source entity resolution and uncertainty-preserving visual analytics, WarAtlas offers an extensible open-source foundation for geohistorical peace and conflict research.
 
 \bibliographystyle{plainnat}
 \bibliography{references}
