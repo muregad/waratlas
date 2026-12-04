@@ -8,6 +8,8 @@
 [![Tailwind CSS v4 + Radix UI](https://img.shields.io/badge/UI-Tailwind%20v4%20%2B%20Radix-8B2E2E)](https://www.radix-ui.com/)
 [![MapLibre GL + deck.gl](https://img.shields.io/badge/WebGL-MapLibre%20%2B%20deck.gl-396CB2)](https://maplibre.org/)
 [![Martin MVT](https://img.shields.io/badge/Vector%20Tiles-Martin%20MVT-E04E39)](https://martin.maplibre.org/)
+[![Code License: Apache-2.0](https://img.shields.io/badge/Code-Apache%202.0-blue.svg)](LICENSE)
+[![Content License: CC BY-SA 4.0](https://img.shields.io/badge/Docs%20%26%20Prose-CC%20BY--SA%204.0-lightgrey.svg)](https://creativecommons.org/licenses/by-sa/4.0/)
 
 ![WarAtlas Historical Conflict Archive — Parchment Workbench](docs/screenshots/workbench_parchment.png)
 
@@ -301,3 +303,13 @@ cd paper && pdflatex waratlas_paper.tex && bibtex waratlas_paper && pdflatex war
   year   = {2026}
 }
 ```
+
+---
+
+## License & Upstream Data Attribution
+
+WarAtlas uses a dual code/content licensing model (see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE)):
+
+- **Software Source Code** (`backend/`, `frontend/`, `pipeline/`, `infra/`, `Makefile`, `docker-compose.yml`, `run.sh`): Licensed under the **[Apache License, Version 2.0](LICENSE)** (`Apache-2.0`).
+- **Documentation, Manuscript & Curated Prose** (`paper/`, `docs/`, `README.md`, `pipeline/etl/sources/enrichment.py`): Licensed under **[Creative Commons Attribution-ShareAlike 4.0 International](https://creativecommons.org/licenses/by-sa/4.0/)** (`CC BY-SA 4.0`).
+- **Upstream Datasets** (fetched locally at runtime into git-ignored `pipeline/data/raw/`): Retain their original terms and scholarly citation requirements — **Wikidata** (`CC0 1.0`), **Wikipedia** (`CC BY-SA 4.0`), **UCDP/PRIO & UCDP BRD** (`CC BY 4.0`), **Correlates of War** & **Peter Brecke Conflict Catalog** (open academic research with attribution), and **`aourednik/historical-basemaps`** (`GPL-3.0`).

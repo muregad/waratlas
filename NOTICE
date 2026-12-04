@@ -1,0 +1,35 @@
+WarAtlas — Dual License & Upstream Data Attribution Notice
+Copyright 2026 WarAtlas Research Project
+
+1. SOFTWARE LICENSE (Apache-2.0)
+All software source code, database migrations, ETL connectors, infrastructure
+configurations, and build scripts in `backend/`, `frontend/`, `pipeline/`,
+`infra/`, `Makefile`, `docker-compose.yml`, and `run.sh` are licensed under
+the Apache License, Version 2.0 (see `LICENSE`).
+
+2. DOCUMENTATION, MANUSCRIPT & CURATED PROSE LICENSE (CC BY-SA 4.0)
+The scientific manuscript (`paper/`), documentation and screenshots (`docs/`,
+`README.md`), and curated historiographical summaries/syntheses
+(`pipeline/etl/sources/enrichment.py`) are licensed under the Creative Commons
+Attribution-ShareAlike 4.0 International License (CC BY-SA 4.0):
+https://creativecommons.org/licenses/by-sa/4.0/
+
+3. UPSTREAM HISTORICAL & ACADEMIC DATA SOURCES
+Raw upstream datasets are downloaded locally at runtime (`pipeline/data/raw/`,
+excluded from version control) and remain subject to their respective upstream
+licenses and scholarly citation requirements:
+
+- Wikidata Structured Data: CC0 1.0 Public Domain Dedication
+  (https://www.wikidata.org/)
+- English Wikipedia Lead Extracts: CC BY-SA 4.0 International
+  (https://en.wikipedia.org/)
+- UCDP/PRIO Armed Conflict Dataset & UCDP Battle-Related Deaths Dataset v24.1:
+  CC BY 4.0 International — Uppsala Conflict Data Program & PRIO
+  (https://ucdp.uu.se/)
+- Correlates of War (COW) War Data v4.0 / v4.1: Open Academic Research Use
+  with attribution to Sarkees & Wayman (2010) (https://correlatesofwar.org/)
+- Peter Brecke Conflict Catalog (1400–2000 CE): Open Academic Research Use
+  with attribution to Brecke (1999) (https://brecke.inta.gatech.edu/)
+- Historical Basemaps (`aourednik/historical-basemaps`): GPL-3.0 / Open GeoData
+  with attribution to André Ourednik (https://github.com/aourednik/historical-basemaps)
+- Basemap Tiles: © OpenStreetMap contributors, © CARTO, © Esri

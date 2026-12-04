@@ -2,6 +2,7 @@
 name = "waratlas-backend"
 version = "1.0.0"
 description = "FastAPI spatial-temporal research backend for Historical Wars Atlas"
+license = { text = "Apache-2.0" }
 requires-python = ">=3.12,<3.14"
 dependencies = [
     "fastapi>=0.115.0",

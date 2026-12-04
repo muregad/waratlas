@@ -2,6 +2,7 @@
 name = "waratlas-pipeline"
 version = "1.0.0"
 description = "Reproducible multi-source historical wars ETL and entity resolution pipeline"
+license = { text = "Apache-2.0" }
 requires-python = ">=3.12,<3.14"
 dependencies = [
     "httpx>=0.28.0",
